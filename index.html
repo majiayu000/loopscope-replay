@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="description" content="Replay Codex and Claude Code sessions in one offline HTML file. Inspect commands, edits, test results and token usage.">
+<link rel="canonical" href="https://majiayu000.github.io/loopscope-replay/">
+<meta property="og:title" content="LoopScope — Replay a coding agent session">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://majiayu000.github.io/loopscope-replay/">
+<meta property="og:image" content="https://majiayu000.github.io/loopscope-replay/preview.png">
+<meta property="og:description" content="Inspect the command, the change and the retest. Try a synthetic session in your browser.">
+<meta name="twitter:card" content="summary_large_image">
+<title>LoopScope — Replay your coding agent</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='12' fill='%23544de1'/%3E%3Cpath d='M30 21a10 10 0 1 1-7-10M29 8v7m-3-3.5h6' stroke='white' fill='none' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='m18 16 7 5-7 5z' fill='white'/%3E%3C/svg%3E">
+<style>:root{--paper:#f9fafc;--ink:#131627;--muted:#555d73;--line:#e0e2ec;--accent:#5148dc;--mono:ui-monospace,"SF Mono",Menlo,monospace;--sans:"Helvetica Neue",Arial,sans-serif}
+*{box-sizing:border-box}
+html{scroll-padding-top:26px}
+body{font:16px/1.55 var(--sans);color:var(--ink);background:white;margin:0;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+button{cursor:pointer;border:none;font:inherit;color:inherit;padding:0;background:none}
+button:disabled{opacity:.38;cursor:default}
+a:focus-visible,button:focus-visible,pre:focus-visible{outline:3px solid #9c8dfc;outline-offset:3px}
+svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:middle}
+h1,h2,h3,p,pre{margin:0}
+.symbols,.skip{position:absolute;left:-200vw}
+.skip:focus{left:15px;z-index:4;top:15px;background:white}
+.wrap{width:min(1180px,90%);margin:auto}
+header{border-bottom:1px solid #e8e9f1;background:#fff}
+.nav,.brand,.nav nav,.get,.tag,.actions,.actions a,.actions button,.bar,.dots,.event,.transport,.transport button,.caption,.demo-caption,.snippet,.kicker,.textlink,footer .wrap{display:flex;align-items:center}
+.nav{justify-content:space-between;height:80px}
+.brand{font-size:23px;font-weight:700;letter-spacing:-1px;gap:10px}
+.brand svg{width:36px;height:36px;stroke:none}
+.nav nav{gap:38px;font-size:14px;font-weight:500;color:#43485b}
+.nav nav a:hover,.secondary:hover,.demo-caption a:hover,footer a:hover{color:var(--accent)}
+.get,.primary{font-size:14px;font-weight:600;border-radius:10px;justify-content:center}
+.get{background:#181a2b;color:white;padding:11px 18px}
+.get span{white-space:pre}
+.get svg{margin-right:8px}
+.get:hover{background:#353754}
+.hero{position:relative;isolation:isolate;background:radial-gradient(ellipse 47% 82% at 82% 50%,#d9dafa 0%,#edeefa80 60%,transparent 100%),linear-gradient(120deg,#fcfcff,#f8f8ff 48%,#f0f2fe);overflow:hidden;border-bottom:1px solid #e9e9f6}
+.hero:before{content:"";position:absolute;inset:0;z-index:-2;background-image:radial-gradient(#8584b748 .85px, transparent 1px);background-size:18px 18px;mask-image:linear-gradient(to right,transparent 25%,black)}
+.wave{position:absolute;left:0;bottom:0;height:100%;width:100%;z-index:-1;pointer-events:none;stroke:#7970e9;stroke-width:.9;opacity:.32;mask-image:linear-gradient(90deg,transparent 16%,#0008 42%,#0002 49%,#0003 81%,black 96%)}
+.split{display:grid;grid-template-columns:44fr 56fr;gap:5%;align-items:center;padding:clamp(54px,5.4vw,84px) 0}
+.pitch{padding-bottom:26px}
+.tag,.kicker{gap:10px;color:var(--accent);font:600 12px var(--mono);text-transform:uppercase;letter-spacing:1.35px}
+.tag span{height:8px;width:8px;background:var(--accent);border-radius:50%;box-shadow:0 0 0 4px #6355fe18;margin:0 4px}
+h1{font-size:clamp(54px,5.25vw,76px);font-weight:600;line-height:1.005;letter-spacing:-.056em;margin:24px 0}
+em{font:italic 1.078em/1.035 Georgia,"Times New Roman",serif;letter-spacing:-.06em;color:#5244d7}
+.pitch p{font-size:clamp(17px,1.4vw,20px);letter-spacing:-.016em;line-height:1.53;color:var(--muted);max-width:24em}
+.actions{gap:26px;margin-top:31px}
+.actions button,.actions a{gap:9px;font-size:15px;min-height:50px;font-weight:600}
+.primary{background:#554be5;color:white;padding:0 20px;box-shadow:0 4px 9px #4434c220,inset 0 1px 0 #ffffff2e}
+.primary:hover{background:#473bcf}
+#demo{min-width:0;outline:none;scroll-margin-top:20px}
+.screen{color:#f9f9ff;background:linear-gradient(140deg,#1e2239,#15172a 65%);border-radius:21px;border:1px solid #202335;box-shadow:0 30px 54px -26px #17154866,0 6px 14px #29266012,0 0 0 6px #ffffff80,inset 0 1px #ffffff21;position:relative;overflow:hidden}
+.bar{height:55px;gap:12px;border-bottom:1px solid #ffffff15;padding:0 24px;font-size:14px;font-weight:500}
+.dots{gap:6px;margin-right:5px}
+.dots i{width:9px;height:9px;border-radius:50%;background:#676d87}
+.demo{color:#c2c5dc;font:11px var(--mono);border:1px solid #44485d;border-radius:5px;padding:3px 6px}
+#expand{margin-left:auto;color:#dcdff2;padding:5px}
+.body{padding:23px 26px 17px}
+.event,.caption,.demo-caption{justify-content:space-between}
+.event,.caption,#position,#speed{font:12px var(--mono);color:#b7bdd7}
+#kind{color:var(--signal);display:flex;align-items:center;gap:7px}
+#kind:before{content:"";width:7px;height:7px;background:currentColor;border-radius:50%}
+#title{font-size:clamp(22px,2vw,28px);letter-spacing:-.036em;font-weight:550;line-height:1.32;margin:7px 0 15px}
+pre{background:#0d101f;border:1px solid #32354d;border-radius:10px;padding:14px 16px;height:141px;overflow:auto;font:13px/1.67 var(--mono);color:#bbc4df;white-space:pre-wrap;overflow-wrap:anywhere;scrollbar-width:thin}
+pre span{display:block;min-height:1.67em}
+pre .cmd{color:#f4f4ff}
+pre .cmd b{color:#a399ff}
+pre .loss{color:#ff9c99}
+pre .gain{color:#7ae2be}
+.caption{margin:19px 0 9px;font-size:11px}
+#usage{font-variant-numeric:tabular-nums}
+.chart{height:78px;position:relative;display:flex;background:repeating-linear-gradient(0deg,#ffffff12 0 1px,transparent 1px 26px)}
+.chart button{height:100%;flex:1;min-width:0;position:relative;display:flex;justify-content:flex-end;flex-direction:column;align-items:center}
+.chart button:before{content:"";position:absolute;inset:0 2px;border-radius:5px}
+.chart button[aria-current=true]:before,.chart button:hover:before{background:#ffffff10}
+.volume{width:65%;max-width:32px;border-radius:3px 3px 0 0;background:#747bcf;position:relative;display:flex;flex-direction:column;opacity:.78}
+.chart button[aria-current=true] .volume,.chart button:hover .volume{background:#a49cff;opacity:1;box-shadow:0 0 0 1px #ffffffc0}
+.volume i,.volume b{display:block}
+.volume i{background:#f6c973;border-radius:3px 3px 0 0}
+.volume b{background:#77d9ce}
+.fail-mark:after{content:"×";position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);font:700 12px/14px var(--sans);height:14px;width:14px;color:#231426;background:#ffa19a;border-radius:50%}
+.transport{padding-top:14px;gap:6px}
+.transport button{justify-content:center;width:35px;height:35px;color:#e0e2fc;border-radius:50%}
+.transport button:hover:not(:disabled){background:#ffffff22}
+#toggle{background:#f6f7ff;color:#181b32;margin-right:6px;width:38px;height:38px}
+#toggle:hover{background:#e1dfff}
+#position{margin-left:7px}
+#speed{margin-left:auto;border-radius:8px;border:1px solid #4a4f68;width:48px;height:30px}
+.demo-caption{font-size:13px;color:#474e69;gap:16px;padding:20px 0 0}
+.demo-caption a{flex:none;font-weight:550}.demo-caption a:first-child{color:#423b9c}
+.demo-caption svg{width:13px}
+.moments{padding:54px 0 68px}
+#points{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:23px;gap:18px}
+#points button{text-align:left;display:flex;flex-direction:column;align-items:flex-start;border-top:2px solid var(--line);padding-top:19px}
+#points button:is(:hover,[aria-current=true]){border-color:var(--accent)}
+#points button:is(:hover,[aria-current=true]) b{color:var(--accent)}
+#points span{font:600 12px var(--mono);color:var(--muted);display:flex;align-items:center;gap:9px}
+#points span:before{content:"";height:7px;width:7px;background:var(--signal);border-radius:50%}
+#points b{font-size:clamp(16px,1.45vw,20px);letter-spacing:-.024em;margin:9px 0 6px;line-height:1.25}
+#points p{font-size:15px;color:var(--muted);max-width:28ch}
+.install{padding:72px 0;background:var(--paper);border-block:1px solid var(--line)}
+.install h2,.privacy h2{font-size:clamp(35px,3.7vw,52px);letter-spacing:-.048em;line-height:1.1;font-weight:550;margin-top:20px}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6%;margin-top:44px}
+.cols>div{display:flex;flex-direction:column}
+.cols strong{font:600 15px var(--mono);color:var(--accent);margin-bottom:12px}
+.cols p,.privacy p{font-size:16px;color:var(--muted);margin:10px 0 20px}
+.cols a,.privacy p a{color:var(--accent);font-weight:550}
+.cols a:hover,.privacy p a:hover{text-decoration:underline}
+h3{font-size:22px;letter-spacing:-.028em;line-height:1.22}
+.snippet,.textlink{margin-top:auto;gap:8px;min-height:58px}
+.snippet{background:#fff;border:1px solid var(--line);border-radius:9px;padding:10px 13px;justify-content:space-between}
+code{font:13px/1.45 var(--mono);overflow-wrap:anywhere}
+.snippet button{flex:none;color:var(--muted);padding:5px}
+#feedback{position:absolute;color:var(--accent);font-size:14px;margin-top:10px}
+.privacy{display:grid;grid-template-columns:40% 1fr;gap:8%;padding:82px 0}
+.privacy-text h3+ p{margin-bottom:27px}
+footer{border-top:1px solid var(--line);color:var(--muted);font-size:14px}
+footer .wrap{height:100px;gap:26px}
+footer .brand{color:var(--ink);font-size:19px;margin-right:auto}
+footer .brand svg{width:29px;height:29px}
+@media(max-width:1000px){
+  .split{gap:4%;grid-template-columns:42fr 58fr}
+  .body{padding:20px}.bar{padding:0 20px}h1{font-size:5.45vw}
+  .actions{gap:15px}.actions a,.actions button{font-size:14px}.primary{padding:0 14px}
+  .nav nav{gap:25px}.cols{gap:3%}pre{font-size:12px}
+}
+@media(max-width:800px){
+  .wrap{width:min(89%,620px)}
+  .split{display:block;padding:47px 0 36px}
+  .pitch{padding-bottom:40px}h1{font-size:clamp(47px,8.5vw,64px);margin:18px 0}
+  h1 br:first-of-type{display:none}
+  .pitch p{max-width:32em}.actions{margin-top:22px}
+  .nav nav{display:none}.nav{height:68px}.wave{height:70%;width:145%;left:-20%}
+  #points{grid-template-columns:repeat(2,1fr);gap:24px}
+  .moments{padding:40px 0 54px}.cols,.privacy{display:block}
+  .install,.privacy{padding:50px 0}.cols>div{margin-top:30px}.cols{margin-top:0}.privacy-text{margin-top:28px}
+  .snippet,.textlink{min-height:44px}.privacy h2 br{display:none}
+  .cols p{margin-bottom:12px}
+}
+@media(max-width:540px){
+  .brand{font-size:20px;gap:8px}.brand svg{width:31px;height:31px}
+  .get{font-size:13px;padding:9px 13px}.get span{display:none}
+  .split{padding-top:36px}.pitch{padding-bottom:32px}.tag,.kicker{font-size:11px}
+  h1{font-size:clamp(41px,11.9vw,55px)}h1 br:first-of-type{display:inline}
+  .actions{justify-content:start;gap:20px}.actions button,.actions a{min-height:46px}
+  .pitch p{font-size:16px}.bar{height:45px;padding:0 15px;gap:8px}
+  .dots{gap:4px}.dots i{width:6px;height:6px}.demo{font-size:10px}.filename{font-size:13px}
+  .body{padding:16px}.event{font-size:11px}#title{font-size:21px}
+  .screen{border-radius:16px}pre{padding:11px;font-size:11px;line-height:1.7;height:140px}
+  .demo-caption{font-size:12px;gap:10px}.chart{height:68px}
+  .transport button{width:32px;height:38px}#position{font-size:11px;margin-left:2px}
+  .moments{padding:36px 0 44px}#points{gap:20px 14px}#points p{font-size:14px}
+  footer .brand{font-size:17px}footer .wrap{height:78px;gap:10px;font-size:12px}footer span{display:none}
+}
+@media(max-width:365px){
+  .actions{gap:10px}.primary{padding:0 9px}.actions button,.actions a{font-size:13px}
+  .demo-caption{flex-wrap:wrap}.dots{display:none}#points{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" class="symbols" aria-hidden="true">
+<symbol id="mark" viewBox="0 0 40 40"><rect width="40" height="40" rx="12" fill="#5851ea"/><path d="M30 21a10 10 0 1 1-7-10M29 8v7m-3-3.5h6" fill="none" stroke="white" stroke-width="2.6" stroke-linecap="round"/><path d="m18 16 7 5-7 5z" fill="white"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path d="M6 4.9a1 1 0 0 1 1.5-.87l12 7.1a1 1 0 0 1 0 1.74l-12 7.1A1 1 0 0 1 6 19z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14m8-14v14"/></symbol>
+<symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+<symbol id="up" viewBox="0 0 24 24"><path d="m5 19 14-14M6 5h13v13"/></symbol>
+<symbol id="prev" viewBox="0 0 24 24"><path d="M6 5v14m12-13L9 12l9 6z"/></symbol>
+<symbol id="next" viewBox="0 0 24 24"><path d="M18 5v14M6 6l9 6-9 6z"/></symbol>
+<symbol id="terminal" viewBox="0 0 24 24"><path d="m4 6 6 6-6 6m9-1h7"/></symbol>
+<symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 1 1 10 0v3m-5 5v2"/></symbol>
+<symbol id="copy" viewBox="0 0 24 24"><path d="M8 7V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-2"/><rect x="3" y="7" width="13" height="14" rx="2"/></symbol>
+</svg>
+<a href="#demo" class="skip">Skip to the player</a>
+<header id="home"><div class="wrap nav">
+<a class="brand" href="#home"><svg><use href="#mark"/></svg>LoopScope</a>
+<nav><a href="#demo">Demo</a><a href="#install">How it works</a><a href="#privacy">Privacy</a><a href="https://github.com/majiayu000/loopscope-replay">GitHub ↗</a></nav>
+<a class="get" href="LoopScope.zip" download><svg><use href="#download"/></svg>Download<span> skill</span></a>
+</div></header>
+<main>
+<section class="hero">
+<svg class="wave" viewBox="0 0 1440 580" preserveAspectRatio="none" aria-hidden="true"><path d="M0 480 C380 760 575 295 860 444 S1190 550 1480 65"/><path d="M0 484 C380 756 575 300 860 447 S1190 543 1480 71"/><path d="M0 488 C380 752 575 305 860 450 S1190 536 1480 77"/><path d="M0 492 C380 748 575 310 860 453 S1190 529 1480 83"/><path d="M0 496 C380 744 575 315 860 456 S1190 522 1480 89"/><path d="M0 500 C380 740 575 320 860 459 S1190 515 1480 95"/><path d="M0 504 C380 736 575 325 860 462 S1190 508 1480 101"/><path d="M0 508 C380 732 575 330 860 465 S1190 501 1480 107"/><path d="M0 512 C380 728 575 335 860 468 S1190 494 1480 113"/><path d="M0 516 C380 724 575 340 860 471 S1190 487 1480 119"/><path d="M0 520 C380 720 575 345 860 474 S1190 480 1480 125"/><path d="M0 524 C380 716 575 350 860 477 S1190 473 1480 131"/><path d="M0 528 C380 712 575 355 860 480 S1190 466 1480 137"/><path d="M0 532 C380 708 575 360 860 483 S1190 459 1480 143"/><path d="M0 536 C380 704 575 365 860 486 S1190 452 1480 149"/><path d="M0 540 C380 700 575 370 860 489 S1190 445 1480 155"/><path d="M0 544 C380 696 575 375 860 492 S1190 438 1480 161"/><path d="M0 548 C380 692 575 380 860 495 S1190 431 1480 167"/><path d="M0 552 C380 688 575 385 860 498 S1190 424 1480 173"/><path d="M0 556 C380 684 575 390 860 501 S1190 417 1480 179"/><path d="M0 560 C380 680 575 395 860 504 S1190 410 1480 185"/><path d="M0 564 C380 676 575 400 860 507 S1190 403 1480 191"/><path d="M0 568 C380 672 575 405 860 510 S1190 396 1480 197"/><path d="M0 572 C380 668 575 410 860 513 S1190 389 1480 203"/><path d="M0 576 C380 664 575 415 860 516 S1190 382 1480 209"/><path d="M0 580 C380 660 575 420 860 519 S1190 375 1480 215"/><path d="M0 584 C380 656 575 425 860 522 S1190 368 1480 221"/><path d="M0 588 C380 652 575 430 860 525 S1190 361 1480 227"/><path d="M0 592 C380 648 575 435 860 528 S1190 354 1480 233"/><path d="M0 596 C380 644 575 440 860 531 S1190 347 1480 239"/><path d="M0 600 C380 640 575 445 860 534 S1190 340 1480 245"/><path d="M0 604 C380 636 575 450 860 537 S1190 333 1480 251"/><path d="M0 608 C380 632 575 455 860 540 S1190 326 1480 257"/><path d="M0 612 C380 628 575 460 860 543 S1190 319 1480 263"/><path d="M0 616 C380 624 575 465 860 546 S1190 312 1480 269"/><path d="M0 620 C380 620 575 470 860 549 S1190 305 1480 275"/></svg>
+<div class="wrap split">
+<div class="pitch">
+<div class="tag"><span></span>Agent session replay</div>
+<h1>See what your <br>AI agent<br><em>actually did.</em></h1>
+<p>Turn a Codex or Claude Code session into one offline replay. Trace a failed test to the edit and the rerun that followed.</p>
+<div class="actions">
+<button class="primary" id="highlights" type="button"><svg><use href="#play"/></svg><span>Play highlights</span></button>
+<a href="replay.html" class="secondary">Full replay <svg><use href="#up"/></svg></a>
+</div>
+</div>
+<section id="demo" aria-label="Interactive synthetic demo" tabindex="-1">
+<div class="screen">
+<div class="bar">
+<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+<span class="filename">CSV import</span><span class="demo">Synthetic demo</span>
+<a href="replay.html#step=9" id="expand" aria-label="Open current step in the full player" title="Open current step"><svg><use href="#up"/></svg></a>
+</div>
+<div class="body">
+<div class="event"><span id="kind"></span><span id="elapsed"></span></div>
+<h2 id="title" aria-live="polite"></h2>
+<pre id="terminal-output" tabindex="0" aria-label="Recorded command or edit"></pre>
+<div class="caption"><span>Tokens by call</span><span id="usage"></span></div>
+<div class="chart" id="chart" role="group" aria-label="Select a model call"></div>
+<div class="transport">
+<button id="toggle" aria-label="Play all steps" type="button"><svg><use href="#play"/></svg></button>
+<button id="back" aria-label="Previous step" type="button"><svg><use href="#prev"/></svg></button>
+<button id="forward" aria-label="Next step" type="button"><svg><use href="#next"/></svg></button>
+<span id="position"></span>
+<button id="speed" title="Playback speed" aria-label="Change speed" type="button">1×</button>
+</div>
+</div></div>
+<div class="demo-caption"><span><a href="https://majiayu000.github.io/loopscope-replay/LoopScope-en.mp4">Watch the 32s demo <svg><use href="#up"/></svg></a></span><a href="replay-zh.html" lang="zh-CN">中文回放 <svg><use href="#up"/></svg></a></div>
+</section>
+</div></section>
+<section class="wrap moments" aria-label="Four key moments">
+<div class="kicker">Inside this replay</div>
+<div id="points"></div>
+</section>
+<section class="install" id="install"><div class="wrap">
+<div class="kicker">How it works</div>
+<h2>From session to replay.</h2>
+<div class="cols">
+<div><strong>01</strong><h3>Install the skill</h3>
+<p><a href="LoopScope.zip" download>Download the ZIP</a>, unzip it in a permanent folder and run this command inside LoopScope. Use Python 3.9+ on macOS or Linux.</p>
+<div class="snippet"><code>python3 install.py</code><button type="button" aria-label="Copy install command"><svg><use href="#copy"/></svg></button></div>
+</div>
+<div><strong>02</strong><h3>Pick a session</h3><p>Ask your agent to find a local log. Choose the session to explain. LoopScope extracts the steps and checks for sensitive patterns.</p>
+<div class="snippet"><code>Use LoopScope to replay my last session.</code><button type="button" aria-label="Copy prompt"><svg><use href="#copy"/></svg></button></div>
+</div>
+<div><strong>03</strong><h3>Follow the evidence</h3><p>Your agent writes the explanation. Open the generated HTML locally to inspect commands, diffs, retries and estimated costs.</p>
+<a class="textlink" href="replay.html">See a finished replay <svg><use href="#up"/></svg></a>
+</div>
+</div><div role="status" id="feedback"></div>
+</div></section>
+<section id="privacy" class="wrap privacy">
+<div><div class="kicker"><svg><use href="#lock"/></svg>Privacy</div><h2>You choose <br>what to share.</h2></div>
+<div class="privacy-text"><h3>What stays local?</h3><p>This demo reads only the fictional example built into this page. The installed skill extracts, checks and builds files locally. The agent you use to write the explanation may send redacted session content to its model provider.</p>
+<h3>What’s in a replay?</h3><p>The HTML includes prompts, commands, outputs and code changes. Review the file before sharing it. To share only counts, duration and token volumes, choose <b>Export stats</b> in the <a href="replay.html">full replay</a>.</p>
+</div></section>
+</main>
+<footer><div class="wrap"><a href="#home" class="brand"><svg><use href="#mark"/></svg>LoopScope</a><a href="https://github.com/majiayu000/loopscope-replay">GitHub ↗</a><span>MIT · v0.1.0</span><a href="#home">Back to top ↑</a></div></footer>
+<script id="demo-data" type="application/json">{"steps": [{"number": 1, "time": 3.0, "title": "Read the failing order", "note": "One quoted field spans two lines. The customer placed just one order.", "kind": "read", "command": "cat sample.csv", "detail": "7,\"Deliver Monday.\nCall first.\"", "input": 4400, "output": 335, "cached": 0}, {"number": 2, "time": 9.0, "title": "Inspect the importer", "note": "The importer splits the text into lines before it reads the fields. A newline inside quotes becomes a new record.", "kind": "read", "command": "cat orders.py", "detail": "def parse(text):\n    return [line.split(\",\") for line in text.splitlines()]", "input": 5300, "output": 352, "cached": 4096}, {"number": 3, "time": 14.0, "title": "Reproduce the split", "note": "Add a test that counts how many orders the importer returns.", "kind": "edit", "command": "test_orders.py", "detail": "+def test_multiline():\n+    rows = parse('7,\"Deliver Monday.\\nCall first.\"')\n+    assert len(rows) == 1", "input": 6200, "output": 516, "cached": 5120}, {"number": 4, "time": 18.0, "title": "One order becomes two", "note": "The new test expects one row and gets two. That gives us a way to reproduce the bug.", "kind": "failed", "command": "pytest -q -k multiline", "detail": "E  assert 2 == 1\n1 failed, 11 deselected", "input": 6900, "output": 381, "cached": 6016}, {"number": 5, "time": 26.0, "title": "Switch to the CSV reader", "note": "The standard library understands quoted fields. It still receives the input one line at a time.", "kind": "edit", "command": "orders.py", "detail": "+import csv\n+\n def parse(text):\n-    return [line.split(\",\") for line in text.splitlines()]\n+    return list(csv.reader(text.splitlines()))", "input": 7600, "output": 680, "cached": 6656}, {"number": 6, "time": 30.0, "title": "The row count passes", "note": "The importer now returns one order. The test has yet to check the delivery instructions.", "kind": "passed", "command": "pytest -q -k multiline", "detail": "1 passed, 11 deselected", "input": 8450, "output": 212, "cached": 7424}, {"number": 7, "time": 34.0, "title": "Read the imported note", "note": "The two sentences run together. The row count is right, but the newline has disappeared.", "kind": "read", "command": "python3 -c 'from orders import parse; print(parse(open(\"sample.csv\").read()))'", "detail": "[['7', 'Deliver Monday.Call first.']]", "input": 8820, "output": 618, "cached": 8320}, {"number": 8, "time": 38.0, "title": "Check the text, too", "note": "Compare the imported note with the original text, including the newline.", "kind": "edit", "command": "test_orders.py", "detail": "     assert len(rows) == 1\n+    assert rows[0][1] == \"Deliver Monday.\\nCall first.\"", "input": 9800, "output": 281, "cached": 8704}, {"number": 9, "time": 49.0, "title": "The missing newline", "note": "The row count still passes. The second assertion catches a missing line break between the two sentences.", "kind": "failed", "command": "pytest -q -k multiline", "detail": "E  AssertionError\n- Deliver Monday.\\nCall first.\n+ Deliver Monday.Call first.\n1 failed, 11 deselected", "input": 11000, "output": 976, "cached": 9472}, {"number": 10, "time": 52.0, "title": "Isolate the cause", "note": "By default, splitlines() drops each line ending before the CSV reader sees it.", "kind": "read", "command": "python3 -c 'print(\"A\\nB\".splitlines()); print(\"A\\nB\".splitlines(True))'", "detail": "['A', 'B']\n['A\\n', 'B']", "input": 12300, "output": 323, "cached": 10880}, {"number": 11, "time": 64.0, "title": "Preserve line breaks", "note": "Pass the original text to the CSV reader as a stream. It can now distinguish a line break inside quotes from the end of a record.", "kind": "edit", "command": "orders.py", "detail": " import csv\n+from io import StringIO\n\n def parse(text):\n-    return list(csv.reader(text.splitlines()))\n+    return list(csv.reader(StringIO(text, newline=\"\")))", "input": 13400, "output": 858, "cached": 12032}, {"number": 12, "time": 68.0, "title": "Both checks pass", "note": "The same test now checks the row count and the exact text of the delivery note. Both assertions pass.", "kind": "passed", "command": "pytest -q -k multiline", "detail": "1 passed, 11 deselected", "input": 14700, "output": 292, "cached": 13184}, {"number": 13, "time": 73.0, "title": "Run the full suite", "note": "All 12 tests in the example suite pass.", "kind": "passed", "command": "pytest -q", "detail": "............  [100%]\n12 passed", "input": 15400, "output": 301, "cached": 14336}, {"number": 14, "time": 78.0, "title": "Report what was verified", "note": "The final message lists the tested behavior and makes clear which files remain untested.", "kind": "reply", "command": "", "detail": "The importer now preserves multiline delivery notes. All 12 tests passed, including the checks for row count and note text. I have not tested production files.", "input": 16200, "output": 500, "cached": 15360}], "highlights": [5, 8, 10, 11]}</script>
+<script>(() => {
+  const $ = id => document.getElementById(id);
+  const {steps, highlights} = JSON.parse($('demo-data').textContent);
+  const last = steps.length - 1;
+  const pad = n => String(n).padStart(2,'0');
+  const colors = {failed:'#ff9994', edit:'#b2acff', passed:'#74dfc0', read:'#99c5ff', reply:'#c7caff'};
+  const names = {failed:'Test failed', edit:'File edited', passed:'Command succeeded', read:'Inspect', reply:'Agent reply'};
+  const peak = Math.max(...steps.map(s => s.input + s.output));
+  let index = highlights.find(i => steps[i].kind === 'failed') ?? 0;
+  let timer = null, speed = 1, highlightsOnly = false;
+
+  function reveal() {
+    const r = $('demo').getBoundingClientRect();
+    if (r.top < 0 || r.bottom > window.innerHeight) $('demo').scrollIntoView({block:'center'});
+  }
+  const bars = steps.map((s,i) => {
+    const b = document.createElement('button');
+    b.title = 'Step ' + s.number + ' · ' + s.title;
+    b.setAttribute('aria-label', b.title);
+    const v = document.createElement('span');
+    v.className = 'volume' + (s.kind === 'failed' ? ' fail-mark' : '');
+    v.style.height = 80 * (s.input+s.output)/peak + '%';
+    for (const [tag, amount] of [['i',s.output], ['b',s.input-s.cached]]) {
+      const part = document.createElement(tag);
+      part.style.height = 100 * amount/(s.input+s.output) + '%';
+      v.append(part);
+    }
+    b.append(v);
+    b.onclick = () => select(i);
+    $('chart').append(b);
+    return b;
+  });
+  const points = highlights.map(i => {
+    const s = steps[i], b = document.createElement('button');
+    b.style.setProperty('--signal',({failed:'#e15752',edit:'#5851ea',passed:'#138466'})[s.kind]);
+    for (const [tag,text] of [['span','STEP ' + pad(s.number)],['b',s.title],['p',s.note]]) {
+      const child = document.createElement(tag);
+      child.textContent = text;
+      b.append(child);
+    }
+    b.onclick = () => { select(i); reveal(); };
+    $('points').append(b);
+    return b;
+  });
+
+  function controls() {
+    $('toggle').querySelector('use').setAttribute('href',timer?'#pause':'#play');
+    $('toggle').setAttribute('aria-label',timer?'Pause':'Play all steps');
+    $('toggle').title = $('toggle').getAttribute('aria-label');
+    $('highlights').querySelector('span').textContent = highlightsOnly ? 'Pause highlights' : 'Play highlights';
+    $('highlights').querySelector('use').setAttribute('href',highlightsOnly?'#pause':'#play');
+    $('back').disabled = index === 0;
+    $('forward').disabled = index === last;
+  }
+  function render() {
+    const s = steps[index], output = $('terminal-output');
+    $('demo').style.setProperty('--signal',colors[s.kind]);
+    $('kind').textContent = names[s.kind];
+    $('title').textContent = s.title;
+    $('elapsed').textContent = '+' + s.time + 's';
+    $('position').textContent = pad(s.number) + ' / ' + steps.length;
+    $('usage').textContent = (s.input+s.output).toLocaleString('en-US') + ' tokens';
+    $('expand').href = 'replay.html#step=' + s.number;
+    output.replaceChildren();
+    if (s.command) {
+      const line = document.createElement('span');
+      line.className = 'cmd';
+      const sign = document.createElement('b');
+      sign.textContent = s.kind === 'edit' ? 'Δ ' : '$ ';
+      line.append(sign,s.command);
+      output.append(line);
+    }
+    for (const text of s.detail.split('\n')) {
+      const line = document.createElement('span');
+      if (/^([-]|E )/.test(text)) line.className='loss';
+      if (/^(\+|\d+ passed)/.test(text)) line.className='gain';
+      line.textContent = text;
+      output.append(line);
+    }
+    output.scrollTop = 0;
+    bars.forEach((bar,i) => bar.setAttribute('aria-current',String(i === index)));
+    points.forEach((point,i) => point.setAttribute('aria-current',String(highlights[i] === index)));
+    controls();
+  }
+  function stop() {
+    clearTimeout(timer);
+    timer = null;
+    highlightsOnly = false;
+    controls();
+  }
+  function select(i) {
+    stop();
+    index = Math.max(0,Math.min(last,i));
+    render();
+  }
+  function schedule() {
+    clearTimeout(timer);
+    const next = highlightsOnly ? highlights.find(i=>i>index) : index+1;
+    if (next == null || next>last) return stop();
+    timer = setTimeout(() => { index = next; render(); schedule(); },3300/speed);
+    controls();
+  }
+  $('highlights').onclick = () => {
+    if (highlightsOnly) return stop();
+    select(highlights[0]);
+    highlightsOnly = true;
+    schedule();
+    reveal();
+  };
+  $('toggle').onclick = () => {
+    if (timer) return stop();
+    if (index === last) select(0);
+    schedule();
+  };
+  $('speed').onclick = () => {
+    speed = speed === 1 ? 2 : speed === 2 ? .5 : 1;
+    $('speed').textContent = speed+'×';
+    if (timer) schedule();
+  };
+  $('back').onclick = () => select(index-1);
+  $('forward').onclick = () => select(index+1);
+  $('demo').addEventListener('keydown',e=>{
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      select(index+(e.key==='ArrowLeft'?-1:1));
+    }
+  });
+  document.querySelectorAll('a').forEach(a => a.addEventListener('click',stop));
+  document.addEventListener('visibilitychange',()=>{ if(document.hidden)stop(); });
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')stop();});
+  render();
+
+  let reset;
+  document.querySelectorAll('.snippet button').forEach(b => b.onclick = async () => {
+    const node=b.previousElementSibling;
+    clearTimeout(reset);
+    try {
+      await navigator.clipboard.writeText(node.textContent);
+      $('feedback').textContent = 'Copied to clipboard.';
+    } catch {
+      const range=document.createRange();
+      range.selectNodeContents(node);
+      const selection=window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      $('feedback').textContent = 'Text selected. Use your device’s Copy action.';
+    }
+    reset=setTimeout(()=>{$('feedback').textContent='';},3500);
+  });
+})();
+</script>
+</body>
+</html>
