@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""List recent Codex and Claude Code sessions so the user (or the agent) can pick one.
+
+Usage: python3 sessions.py [--cwd DIR] [--agent codex|claude] [--limit 10] [--all] [--json]
+
+Reads only the start and the end of each log. Status:
+  finished     the agent completed its last turn
+  running      no completion yet and the file changed in the last 10 minutes
+  unfinished   no completion and the file has been idle longer than that
+Automated runs (codex exec, claude -p / SDK, subagents) are hidden unless --all.
+"""
+import argparse
+import json
+import os
+import time
+from pathlib import Path
+
+from privacy import SECRET
+
+RUNNING_S = 600
+
+
+def head_lines(path, n=400, limit=3_000_000, stop=None):
+    """Parse lines from the start, until `stop(record)` is true or the limits are hit.
+    Codex writes its whole system prompt before the first user message."""
+    out, read = [], 0
+    with open(path, "rb") as f:
+        for line in f:
+            read += len(line)
+            try:
+                out.append(json.loads(line))
+            except ValueError:
+                continue
+            if (stop and stop(out[-1])) or len(out) >= n or read >= limit:
+                break
+    return out
+
+
+def is_codex_prompt(x):
+    p = x.get("payload") or {}
+    return (p.get("type") == "item_completed" and (p.get("item") or {}).get("type") == "UserMessage") or \
+        (p.get("type") == "user_message" and bool(p.get("message")))
+
+
+def tail_lines(path, limit=120_000):
+    size = os.path.getsize(path)
+    with open(path, "rb") as f:
+        f.seek(max(0, size - limit))
+        chunk = f.read()
+    out = []
+    for line in chunk.splitlines()[1 if size > limit else 0:]:
+        try:
+            out.append(json.loads(line))
+        except ValueError:
+            pass
+    return out
+
+
+def count(path, needle):
+    n = 0
+    with open(path, "rb") as f:
+        for line in f:
+            n += needle in line
+    return n
+
+
+def codex(path):
+    head = head_lines(path, stop=is_codex_prompt)
+    meta = next((x.get("payload") or {} for x in head if x.get("type") == "session_meta"), {})
+    automated = meta.get("originator") == "codex_exec" or isinstance(meta.get("source"), dict) or meta.get("source") == "exec"
+    prompt = ""
+    for x in head:
+        p = x.get("payload") or {}
+        if p.get("type") == "item_completed" and (p.get("item") or {}).get("type") == "UserMessage":
+            prompt = "".join(c.get("text", "") for c in p["item"].get("content", []) if isinstance(c, dict))
+            break
+        if p.get("type") == "user_message" and p.get("message"):
+            prompt = p["message"]
+            break
+    tail = tail_lines(path)
+    kinds = [(x.get("payload") or {}).get("type") for x in tail if x.get("type") == "event_msg"]
+    last_start = max((i for i, k in enumerate(kinds) if k == "task_started"), default=-1)
+    last_end = max((i for i, k in enumerate(kinds) if k in ("task_complete", "turn_aborted")), default=-1)
+    finished = last_end > last_start if (last_start >= 0 or last_end >= 0) else False
+    return {"agent": "codex", "cwd": meta.get("cwd"), "started": meta.get("timestamp") or (head[0].get("timestamp") if head else None),
+            "prompt": prompt, "calls": count(path, b'"token_usage_record"'), "finished": finished, "automated": automated}
+
+
+def claude(path):
+    head = head_lines(path, 80)
+    first = next((x for x in head if x.get("cwd")), {})
+    automated = first.get("entrypoint") in ("sdk-cli", "sdk-py", "sdk-ts") or first.get("isSidechain") or "/subagents/" in str(path)
+    prompt = ""
+    for x in head:
+        if x.get("type") == "user" and not x.get("isMeta"):
+            c = (x.get("message") or {}).get("content")
+            text = c if isinstance(c, str) else " ".join(b.get("text", "") for b in c or [] if isinstance(b, dict) and b.get("type") == "text")
+            if text.strip() and not text.lstrip().startswith("<"):
+                prompt = text
+                break
+    tail = tail_lines(path)
+    last = next((x for x in reversed(tail) if x.get("type") in ("assistant", "user")), {})
+    finished = last.get("type") == "assistant" and (last.get("message") or {}).get("stop_reason") == "end_turn"
+    return {"agent": "claude", "cwd": first.get("cwd"), "started": first.get("timestamp"), "prompt": prompt,
+            "calls": None, "finished": finished, "automated": bool(automated)}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--cwd", help="only sessions whose working directory is this path (or inside it)")
+    ap.add_argument("--agent", choices=["codex", "claude"])
+    ap.add_argument("--limit", type=int, default=10)
+    ap.add_argument("--all", action="store_true", help="include automated runs and subagents")
+    ap.add_argument("--json", action="store_true")
+    a = ap.parse_args()
+    home = Path.home()
+    want = os.path.realpath(os.path.expanduser(a.cwd)) if a.cwd else None
+    files = []
+    if a.agent in (None, "codex"):
+        files += [("codex", p) for p in (home / ".codex" / "sessions").glob("*/*/*/rollout-*.jsonl")]
+    if a.agent in (None, "claude"):
+        root = home / ".claude" / "projects"
+        files += [("claude", p) for p in root.glob("*/*.jsonl")]
+        if a.all:
+            files += [("claude", p) for p in root.glob("*/*/subagents/*.jsonl")]
+    files.sort(key=lambda t: t[1].stat().st_mtime, reverse=True)
+    now, rows = time.time(), []
+    for kind, path in files:
+        try:
+            info = codex(path) if kind == "codex" else claude(path)
+        except OSError:
+            continue
+        if info["automated"] and not a.all:
+            continue
+        if want and not (info["cwd"] and os.path.realpath(info["cwd"]).startswith(want)):
+            continue
+        idle = now - path.stat().st_mtime
+        info["status"] = "finished" if info["finished"] else "running" if idle < RUNNING_S else "unfinished"
+        info["last_write"] = time.strftime("%m-%d %H:%M", time.localtime(path.stat().st_mtime))
+        info["path"] = str(path)
+        info["prompt"] = "[hidden]" if SECRET.search(info["prompt"]) else " ".join(info["prompt"].split())[:80]
+        rows.append(info)
+        if len(rows) >= a.limit:
+            break
+    if a.json:
+        print(json.dumps(rows, ensure_ascii=False, indent=1))
+        return
+    for i, r in enumerate(rows, 1):
+        calls = f"{r['calls']} calls" if r["calls"] is not None else ""
+        print(f"{i:2}. [{r['status']:10}] {r['agent']:6} last {r['last_write']}  {Path(r['cwd'] or '?').name:20} {calls:>9}  {r['prompt']}")
+        print(f"    {r['path']}")
+
+
+if __name__ == "__main__":
+    main()

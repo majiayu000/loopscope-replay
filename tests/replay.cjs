@@ -1,0 +1,60 @@
+/* Optional browser smoke test. Run with Playwright's Chromium installed. */
+const assert = require('node:assert/strict')
+const path = require('node:path')
+const { pathToFileURL } = require('node:url')
+const { chromium } = require('playwright')
+
+async function test() {
+  const url = pathToFileURL(path.resolve(__dirname, '../examples/csv-replay/index.html')).href
+  const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH || undefined})
+  try {
+    const page = await browser.newPage({offline:true})
+    const errors = []
+    page.on('pageerror', e => errors.push(e.message))
+    page.on('request', req => { if (/^https?:/.test(req.url())) errors.push(req.url()) })
+    const step = async n => assert.equal(await page.inputValue('#seek'), String(n))
+    const nav = selector => page.locator(selector).click({timeout:4000})
+    for (const width of [1280,390]) {
+      await page.setViewportSize({width,height:850})
+      await page.goto(url)
+      const trail = page.locator('#trail button')
+      assert.deepEqual(await trail.locator('b').allTextContents(), ['06','09','11','12'])
+      await trail.nth(1).click()
+      await step(9)
+      assert.match(await page.innerText('#step'), /AssertionError/)
+      await nav('#watch')
+      await step(6)
+      assert.ok(await page.isVisible('#mode'))
+      await nav('#play')
+      await nav('#next')
+      await step(9)
+      await page.keyboard.press('ArrowRight')
+      await step(11)
+      assert.match(await page.innerText('#step'), /StringIO/)
+      await nav('#next')
+      await step(12)
+      assert.ok(await page.isDisabled('#next'))
+      await nav('#show-all')
+      await nav('#next')
+      await step(13)
+      await nav('#watch')
+      await page.locator('#seek').fill('3')
+      await step(3)
+      assert.ok(await page.isHidden('#mode'))
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
+    }
+    await nav('#speed')
+    await nav('#watch')
+    await page.waitForFunction(()=>document.querySelector('#seek').value==='12',null,{timeout:12000})
+    assert.equal(await page.textContent('#play span'),'重播')
+    await nav('#play')
+    await step(6)
+    await nav('#show-all')
+    assert.equal(await page.textContent('#play span'),'播放')
+    assert.deepEqual(errors,[])
+    console.log('Offline highlights, replay, controls and mobile navigation passed.')
+  } finally {
+    await browser.close()
+  }
+}
+test().catch(error=>{console.error(error);process.exitCode=1})

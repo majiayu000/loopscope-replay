@@ -1,0 +1,81 @@
+// Build with python3 site/build.py first. No local server or real session is needed.
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const { pathToFileURL } = require('node:url')
+const { chromium } = require('playwright')
+const site = path.resolve(__dirname,'../dist/site')
+const file = name => pathToFileURL(path.join(site, name)).href
+
+async function test() {
+  const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH || undefined})
+  const page = await browser.newPage({offline:true,acceptDownloads:true})
+  const errors = []
+  page.setDefaultTimeout(6000)
+  page.on('pageerror',e=>errors.push(e.message))
+  page.on('request',r=>{if (r.url().startsWith('http')) errors.push(r.url())})
+  const click = s => page.locator(s).click()
+  const widthOK = async width => assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width)
+  try {
+    for (const width of [1440,820,768,390,320]) {
+      await page.setViewportSize({width,height:840})
+      await page.goto(file('index.html'))
+      await widthOK(width)
+      assert.equal(await page.locator('#chart button').count(),14)
+      assert.equal(await page.locator('#points button').count(),4)
+      assert.match(await page.innerText('#terminal-output'),/AssertionError/)
+      for (let i=0;i<14;i++) {
+        await page.locator('#chart button').nth(i).click()
+        assert.equal(await page.innerText('#position'),String(i+1).padStart(2,'0')+' / 14')
+        await widthOK(width)
+      }
+      await page.locator('#points button').nth(2).click()
+      assert.match(await page.innerText('#terminal-output'),/StringIO/)
+      await click('#forward')
+      assert.match(await page.innerText('#terminal-output'),/1 passed/)
+      await click('#back')
+      await click('#expand')
+      assert.equal(await page.inputValue('#seek'),'11')
+      await widthOK(width)
+      await page.goto(file('index.html'))
+      await click('.demo-caption a[lang]')
+      assert.equal(await page.getAttribute('html','lang'),'zh-CN')
+      await page.goto(file('index.html'))
+      await click('.secondary')
+      assert.equal(await page.getAttribute('html','lang'),'en')
+      await click('#fails')
+      await click('#fails')
+      assert.equal(await page.inputValue('#seek'),'9')
+      await click('#changes')
+      assert.equal(await page.inputValue('#seek'),'11')
+      await click('#test')
+      assert.equal(await page.inputValue('#seek'),'13')
+      await click('#share')
+      assert.ok(await page.isVisible('#export'))
+      await widthOK(width)
+      await click('#close')
+      assert.doesNotMatch(await page.locator('body').innerText(),/[一-鿿]/)
+      console.log(width,'px, all 14 calls, EN and ZH, deep links, failure, edit, test, export OK')
+    }
+    await page.goto(file('index.html'))
+    const downloaded = page.waitForEvent('download')
+    await click('a.get')
+    const item = await downloaded
+    assert.equal(item.suggestedFilename(),'LoopScope.zip')
+    assert.deepEqual(fs.readFileSync(await item.path()),fs.readFileSync(path.join(site,'LoopScope.zip')))
+    await click('#speed')
+    await click('#highlights')
+    for(const n of ['06','09','11','12']) {
+      await page.waitForFunction(n=>document.querySelector('#position').textContent.startsWith(n),n)
+    }
+    assert.equal(await page.innerText('#highlights'),'Play highlights')
+    await click('#toggle')
+    await page.keyboard.press('Escape')
+    assert.equal(await page.getAttribute('#toggle','aria-label'),'Play all steps')
+    await page.locator('.snippet button').first().click()
+    await page.waitForFunction(()=>document.querySelector('#feedback').textContent.length>0)
+    assert.deepEqual(errors,[])
+    console.log('ZIP, playback, copy, no network requests or browser errors OK')
+  } finally { await browser.close() }
+}
+test().catch(e=>{console.error(e);process.exitCode=1})

@@ -1,0 +1,582 @@
+#!/usr/bin/env python3
+"""Turn one agent session log into a redacted run.json: the facts an explainer may cite.
+
+Usage: python3 extract.py SESSION.jsonl -o run.json [--repo DIR]
+
+Supports Codex rollouts (~/.codex/sessions/**/rollout-*.jsonl) and Claude Code
+transcripts (~/.claude/projects/<project>/<session>.jsonl); the format is detected.
+
+Everything numeric the article may mention is computed here (see "derived"), so the
+model writing the explanation never has to do arithmetic. Redaction is conservative:
+files read from outside the repo, injected context and account fields keep only
+their size.
+"""
+import argparse
+import json
+import re
+import subprocess
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+
+from privacy import SECRET, require_clean
+
+# USD per 1M tokens at public list prices, dated snapshot.
+# fresh = uncached input, cached = cache read, write_5m / write_1h = cache writes
+# (OpenAI does not bill cache writes), output includes reasoning / thinking.
+PRICE_DATE = "2026-10-04"
+
+
+def _openai(fresh, cached, output):
+    return {"fresh": fresh, "cached": cached, "write_5m": 0.0, "write_1h": 0.0, "output": output}
+
+
+def _anthropic(fresh, output, read, write_5m):
+    return {"fresh": fresh, "cached": read, "write_5m": write_5m, "write_1h": fresh * 2, "output": output}
+
+
+PRICES = {
+    "gpt-6.1-sol": _openai(2.0, 0.1, 10.0),
+    "gpt-6-astra": _openai(10.0, 1.0, 50.0),
+    "gpt-6-luna": _openai(0.1, 0.01, 0.5),
+    "gpt-5.6-sol": _openai(4.0, 0.4, 20.0),
+    "gpt-5.3-codex": _openai(1.75, 0.175, 14.0),
+    "claude-opus-5-5": _anthropic(4.0, 20.0, 0.2, 5.0),
+    "claude-sonnet-5-5": _anthropic(2.0, 10.0, 0.2, 2.5),
+    "claude-sonnet-5": _anthropic(2.0, 10.0, 0.2, 2.5),
+    "claude-opus-5": _anthropic(5.0, 25.0, 0.5, 6.25),
+    "claude-opus-4-8": _anthropic(5.0, 25.0, 0.5, 6.25),
+    "claude-sonnet-4-6": _anthropic(3.0, 15.0, 0.3, 3.75),
+    "claude-sonnet-4-5": _anthropic(3.0, 15.0, 0.3, 3.75),
+    "claude-haiku-4-5": _anthropic(1.0, 5.0, 0.1, 1.25),
+}
+CONTEXT_LABELS = [
+    ("## Memory", "memory instructions"),
+    ("You are `/root`", "multi-agent role"),
+    ("<multi_agent_mode>", "multi-agent switch"),
+    ("<recommended_plugins>", "recommended plugins"),
+    ("<permissions", "permission rules"),
+    ("<environment_context>", "environment"),
+    ("# AGENTS.md", "AGENTS.md"),
+    ("<user_instructions>", "user instructions"),
+]
+
+
+def price_for(model):
+    if not model:
+        return None
+    base = re.sub(r"-\d{8}$", "", model)
+    return PRICES.get(base)
+
+
+def ts(s):
+    return datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
+
+
+def preview(text, head=14, tail=6, width=160):
+    lines = [line[:width] for line in text.splitlines()]
+    if len(lines) <= head + tail:
+        return "\n".join(lines)
+    return "\n".join(lines[:head] + [f"… {len(lines) - head - tail} lines omitted …"] + lines[-tail:])
+
+
+# Code-signing identities carry a real name and an Apple team ID.
+SIGNING = re.compile(r"(Developer ID (Application|Installer)|Apple (Development|Distribution)|Mac Developer|"
+                     r"3rd Party Mac Developer (Application|Installer)|iPhone (Developer|Distribution)): [^\n\"'()]+\([A-Z0-9]{10}\)")
+
+
+def git_identity():
+    """The local git name and email, which often appear in logs (commit output, signing)."""
+    words = []
+    for key in ("user.name", "user.email"):
+        try:
+            out = subprocess.run(["git", "config", "--global", key], capture_output=True, text=True, timeout=5).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            out = ""
+        if len(out) >= 3:
+            words.append(out)
+    return words
+
+
+class Redactor:
+    def __init__(self, repo, home, words=()):
+        self.repo = repo.rstrip("/") if repo else None
+        self.home = home.rstrip("/")
+        # Temp and project directories often embed the username (e.g. "-Users-alice-code").
+        self.user = Path(self.home).name
+        self.words = sorted({w for w in words if w and len(w) >= 3}, key=len, reverse=True)
+
+    def path(self, text):
+        text = text.replace("file://", "")
+        if self.repo:
+            # macOS reports /tmp and /var under /private; match either spelling.
+            plain = re.sub(r"^/private(?=/(tmp|var)/)", "", self.repo)
+            for variant in sorted({self.repo, plain, "/private" + plain}, key=len, reverse=True):
+                text = text.replace(variant, "/repo")
+        text = text.replace("/private/tmp/", "/tmp/").replace("/private/var/", "/var/").replace(self.home, "~")
+        text = SIGNING.sub("<signing identity>", text)
+        for w in self.words:
+            text = text.replace(w, "<redacted>")
+        if len(self.user) >= 3:
+            text = re.sub(rf"(?<![A-Za-z0-9]){re.escape(self.user)}(?![A-Za-z0-9])", "<user>", text)
+        return text
+
+    def clean(self, text, where):
+        text = self.path(text)
+        hit = SECRET.search(text)
+        if hit:
+            sys.exit(f"{where}: possible secret or email. Redact the session by hand first.")
+        return text
+
+    def personal(self, cmd):
+        """True when a command or path touches files under home but outside the repo."""
+        return bool(re.search(r"(^|[\s'\"=])~/", self.path(cmd)))
+
+
+def new_step():
+    return {"reasoning_blocks": 0, "messages": [], "calls": []}
+
+
+def new_call(tool):
+    return {"tool": tool, "commands": [], "edits": [], "other": []}
+
+
+# ---------------------------------------------------------------- Codex
+def parse_codex(rows, r):
+    meta = next(x["payload"] for x in rows if x["type"] == "session_meta")
+    turn = next((x["payload"] for x in rows if x["type"] == "turn_context"), {})
+    start = next((x for x in rows if (x.get("payload") or {}).get("type") == "task_started"), rows[0])
+    if not r.repo:
+        r.repo = (turn.get("cwd") or meta.get("cwd") or "").rstrip("/") or None
+    model = turn.get("model") or "unknown"
+    t0 = ts(start["timestamp"])
+    context = [{"label": "Codex system prompt", "chars": len(meta.get("base_instructions", {}).get("text", ""))}]
+    world = next((x["payload"].get("state", {}) for x in rows if x["type"] == "world_state"), {})
+    for key in ("agents_md", "host_skills", "skills", "permissions", "environments"):
+        if world.get(key):
+            context.append({"label": f"world_state.{key}", "chars": len(json.dumps(world[key], ensure_ascii=False))})
+
+    task, steps, events = None, [], []
+    turn_model, turn_order, prompts, saw_items = {}, [], [], False
+    pending, open_call = new_step(), None
+    for x in rows:
+        p = x.get("payload") or {}
+        t, pt = x["type"], p.get("type")
+        if t == "turn_context":
+            turn_model[p.get("turn_id")] = p.get("model") or model
+        # Newer Codex logs the prompt as an item_completed UserMessage, older ones as user_message.
+        msg = None
+        if t == "event_msg" and pt == "item_completed" and (p.get("item") or {}).get("type") == "UserMessage":
+            msg = "".join(c.get("text", "") for c in p["item"].get("content", []) if isinstance(c, dict))
+            saw_items = True
+        elif t == "event_msg" and pt == "user_message" and not saw_items:
+            msg = p.get("message")
+        if msg and not msg.lstrip().startswith(("<", "# AGENTS.md")):
+            prompts.append(r.clean(preview(msg, 12, 2), "user message"))
+        if t == "response_item" and pt == "message" and p.get("role") in ("developer", "user") and task is None:
+            text = "".join(c.get("text", "") for c in p.get("content", []))
+            injected = text.lstrip().startswith(("<", "# AGENTS.md")) or "<INSTRUCTIONS>" in text[:500]
+            if p["role"] == "user" and not injected:
+                task = r.clean(text, "task")
+            else:
+                label = next((name for prefix, name in CONTEXT_LABELS if text.lstrip().startswith(prefix)),
+                             f"{p['role']} message")
+                context.append({"label": label, "chars": len(text)})
+        elif t == "response_item" and pt == "reasoning":
+            pending["reasoning_blocks"] += 1
+        elif t == "response_item" and pt == "message" and p.get("role") == "assistant":
+            pending["messages"].append(r.clean("".join(c.get("text", "") for c in p["content"]), "assistant message"))
+        elif t == "response_item" and pt in ("custom_tool_call_output", "function_call_output") and open_call is not None:
+            text = "".join(c.get("text", "") for c in p.get("output", []) if isinstance(c, dict)) \
+                if isinstance(p.get("output"), list) else str(p.get("output", ""))
+            cut = re.search(r"original token count: (\d+)", text)
+            if cut:
+                open_call["truncated_from_tokens"] = int(cut.group(1))
+        elif t == "response_item" and pt in ("custom_tool_call", "function_call"):
+            open_call = new_call(p.get("name"))
+            # exec scripts may call tools other than exec_command; keep their names.
+            for name, call_args in re.findall(r"tools\.(\w+)\((\{.*?\})\)", p.get("input") or "", re.S):
+                if name == "write_stdin":
+                    polled = re.search(r'chars\s*:\s*""', call_args) is not None
+                    open_call["other"].append({"type": "wait" if polled else "stdin"})
+                elif name not in ("exec_command", "apply_patch"):
+                    open_call["other"].append({"type": name})
+            if pt == "function_call" and p.get("name") not in ("exec", "exec_command"):
+                open_call["other"].append({"type": p.get("name")})
+            pending["calls"].append(open_call)
+        elif t == "event_msg" and pt == "item_completed" and (p.get("item") or {}).get("type") == "ContextCompaction":
+            events.append({"type": "compaction", "t": round(ts(x["timestamp"]) - t0, 1), "after_step": len(steps)})
+        elif t == "event_msg" and pt == "item_completed" and open_call is not None:
+            item = p.get("item") or {}
+            kind = item.get("type")
+            if kind == "CommandExecution":
+                cmd = " && ".join(c.get("cmd", "") for c in item.get("parsed_cmd", [])) or " ".join(item.get("command", []))
+                out = item.get("aggregated_output") or item.get("stdout") or ""
+                dur = item.get("duration") or {}
+                open_call["commands"].append({
+                    "cmd": r.clean(cmd, "command"),
+                    "types": sorted({c.get("type", "unknown") for c in item.get("parsed_cmd", [])}),
+                    "exit_code": item.get("exit_code"),
+                    "seconds": round(dur.get("secs", 0) + dur.get("nanos", 0) / 1e9, 2),
+                    "output_chars": len(out),
+                    "output": None if r.personal(cmd) else r.clean(preview(out), "command output"),
+                })
+            elif kind == "FileChange":
+                for path, change in (item.get("changes") or {}).items():
+                    open_call["edits"].append(edit(r, path, change.get("type"), change.get("unified_diff") or ""))
+            elif kind in ("McpToolCall", "SubAgentActivity", "ImageView", "Extension"):
+                # Named tool calls were already recorded from the script; keep only unnamed ones.
+                if not any(o["type"] not in ("wait", "stdin") for o in open_call["other"]):
+                    open_call["other"].append({"type": kind})
+        elif t == "token_usage_record":
+            u = p["usage"]
+            turn_id = p.get("turn_id")
+            if turn_id not in turn_order:
+                turn_order.append(turn_id)
+            steps.append({"t_abs": ts(x["timestamp"]), "turn": turn_order.index(turn_id) + 1,
+                          "model": turn_model.get(turn_id, model),
+                          "input": u["input_tokens"], "cached": u["cached_input_tokens"],
+                          "write_5m": 0, "write_1h": 0, "output": u["output_tokens"],
+                          "reasoning": u["reasoning_output_tokens"], "cache_reason": None, **pending})
+            pending = new_step()
+    if steps and (pending["messages"] or pending["calls"]):
+        steps[-1]["messages"] += pending["messages"]
+        steps[-1]["calls"] += pending["calls"]
+    active, open_at = 0.0, None
+    for x in rows:
+        kind = (x.get("payload") or {}).get("type") if x["type"] == "event_msg" else None
+        if kind == "task_started":
+            open_at = ts(x["timestamp"])
+        elif kind in ("task_complete", "turn_aborted") and open_at is not None:
+            active += ts(x["timestamp"]) - open_at
+            open_at = None
+    kinds = [(x.get("payload") or {}).get("type") for x in rows if x["type"] == "event_msg"]
+    starts_ = [i for i, k in enumerate(kinds) if k == "task_started"]
+    ends_ = [i for i, k in enumerate(kinds) if k in ("task_complete", "turn_aborted")]
+    finished = bool(ends_) and (not starts_ or ends_[-1] > starts_[-1])
+    ends = [ts(x["timestamp"]) for x in rows if (x.get("payload") or {}).get("type") == "task_complete"]
+    end = max(ends) if ends else (steps[-1]["t_abs"] if steps else None)
+    return {
+        "agent": "Codex CLI", "agent_version": meta.get("cli_version"), "originator": meta.get("originator"),
+        "model": model, "context_window": (start.get("payload") or {}).get("model_context_window"),
+        "last_ts": max((ts(x["timestamp"]) for x in rows if x.get("timestamp")), default=None),
+        "t0": t0, "end": end, "active_s": active or None, "finished": finished, "automated":
+            meta.get("originator") == "codex_exec" or isinstance(meta.get("source"), dict),
+        "task": task, "prompts": prompts, "context": context, "steps": steps,
+        "events": events, "long_gap_s": 1800,  # OpenAI: GPT-5.6+ cached prefixes stay reusable 30 min after last use
+    }
+
+
+def edit(r, path, change, diff):
+    return {
+        "path": r.path(path), "change": change,
+        "added": sum(1 for l in diff.splitlines() if l.startswith("+") and not l.startswith("+++")),
+        "removed": sum(1 for l in diff.splitlines() if l.startswith("-") and not l.startswith("---")),
+        "diff": r.clean(preview(diff, 30, 4), "diff"),
+    }
+
+
+# ---------------------------------------------------------------- Claude Code
+def text_of(content):
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(c.get("text", "") for c in content if isinstance(c, dict) and c.get("type") == "text")
+    return ""
+
+
+def claude_tool(r, block, result, structured):
+    """Turn one tool_use block and its result into a call entry."""
+    name, inp = block.get("name"), block.get("input") or {}
+    call = new_call(name)
+    out = text_of(result.get("content")) if result else ""
+    failed = bool(result and result.get("is_error"))
+    if name == "Bash":
+        cmd = inp.get("command", "")
+        call["commands"].append({
+            "cmd": r.clean(cmd, "command"), "types": ["unknown"],
+            "exit_code": (1 if failed else 0) if result else None, "seconds": None,
+            "output_chars": len(out), "output": None if r.personal(cmd) else r.clean(preview(out), "command output"),
+        })
+    elif name in ("Read", "Grep", "Glob"):
+        target = inp.get("file_path") or inp.get("path") or inp.get("pattern") or ""
+        shown = f"{name} {target}" + (f"  /{inp['pattern']}/" if name == "Grep" and inp.get("pattern") else "")
+        personal = r.personal(target) or (target.startswith("/") and not r.path(target).startswith("/repo"))
+        call["commands"].append({
+            "cmd": r.clean(shown, "read target") if not personal else f"{name} (file outside the repo)",
+            "types": ["read" if name == "Read" else "search"],
+            "exit_code": (1 if failed else 0) if result else None, "seconds": None,
+            "output_chars": len(out), "output": None if personal else r.clean(preview(out), "read output"),
+        })
+    elif name in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
+        path = inp.get("file_path") or inp.get("notebook_path") or ""
+        patch = (structured or {}).get("structuredPatch") or []
+        diff = "\n".join(l for h in patch for l in h.get("lines", []))
+        if not diff and name == "Write":
+            diff = "\n".join("+" + l for l in (inp.get("content") or "").splitlines())
+        call["edits"].append(edit(r, path, "create" if name == "Write" else "update", diff))
+    elif name in ("Agent", "Task"):
+        call["other"].append({"type": "subagent"})
+    else:
+        call["other"].append({"type": name})
+    return call
+
+
+def parse_claude(rows, r):
+    rows = [x for x in rows if isinstance(x, dict)]
+    first = next((x for x in rows if x.get("cwd")), {})
+    if not r.repo:
+        r.repo = (first.get("cwd") or "").rstrip("/") or None
+    results, structured = {}, {}
+    for x in rows:
+        if x.get("type") == "user" and isinstance((x.get("message") or {}).get("content"), list):
+            for c in x["message"]["content"]:
+                if isinstance(c, dict) and c.get("type") == "tool_result":
+                    results[c.get("tool_use_id")] = c
+                    structured[c.get("tool_use_id")] = x.get("toolUseResult") if isinstance(x.get("toolUseResult"), dict) else None
+
+    context, task, steps, events = [], None, [], []
+    by_id, turn, seen_assistant, version, model = {}, 0, False, None, None
+    turn_start, prompts = {}, []
+    for x in rows:
+        t = x.get("type")
+        version = version or x.get("version")
+        if t == "attachment" and not seen_assistant:
+            a = x.get("attachment") or {}
+            context.append({"label": f"attachment.{a.get('type', 'unknown')}", "chars": len(json.dumps(a, ensure_ascii=False))})
+        elif t == "system" and x.get("subtype") == "compact_boundary":
+            events.append({"type": "compaction", "t": ts(x["timestamp"]), "after_step": len(steps)})
+        elif t == "user" and not x.get("isMeta") and not x.get("isCompactSummary"):
+            content = (x.get("message") or {}).get("content")
+            text = text_of(content) if not (isinstance(content, list) and any(
+                isinstance(c, dict) and c.get("type") == "tool_result" for c in content)) else ""
+            if text and not text.lstrip().startswith("<") and not text.startswith("[Request interrupted"):
+                turn += 1
+                turn_start[turn] = ts(x["timestamp"])
+                prompts.append(r.clean(preview(text, 12, 2), "user message"))
+                if task is None:
+                    task = r.clean(text, "task")
+        elif t == "assistant" and isinstance(x.get("message"), dict):
+            m = x["message"]
+            if x.get("isApiErrorMessage") or m.get("model") == "<synthetic>":
+                continue
+            seen_assistant = True
+            sid = m.get("id") or x.get("requestId") or x.get("uuid")
+            u = m.get("usage") or {}
+            step = by_id.get(sid)
+            if step is None:
+                step = {"t_abs": ts(x["timestamp"]), "turn": max(turn, 1), "model": m.get("model"),
+                        "input": 0, "cached": 0, "write_5m": 0, "write_1h": 0, "output": 0, "reasoning": 0,
+                        "cache_reason": None, **new_step()}
+                by_id[sid] = step
+                steps.append(step)
+                model = model or m.get("model")
+            # One API response is logged as several lines with the same usage; keep the maximum.
+            cc = u.get("cache_creation") or {}
+            w1h = cc.get("ephemeral_1h_input_tokens", 0)
+            w5m = cc.get("ephemeral_5m_input_tokens", u.get("cache_creation_input_tokens", 0) - w1h)
+            step["fresh_in"] = max(step.get("fresh_in", 0), u.get("input_tokens", 0))
+            step["cached"] = max(step["cached"], u.get("cache_read_input_tokens", 0))
+            step["write_5m"] = max(step["write_5m"], w5m)
+            step["write_1h"] = max(step["write_1h"], w1h)
+            step["input"] = step["fresh_in"] + step["cached"] + step["write_5m"] + step["write_1h"]
+            step["output"] = max(step["output"], u.get("output_tokens", 0))
+            step["reasoning"] = max(step["reasoning"], (u.get("output_tokens_details") or {}).get("thinking_tokens", 0))
+            reason = ((m.get("diagnostics") or {}).get("cache_miss_reason") or {}).get("type")
+            step["cache_reason"] = step["cache_reason"] or reason
+            for block in m.get("content") or []:
+                if not isinstance(block, dict):
+                    continue
+                if block.get("type") == "thinking":
+                    step["reasoning_blocks"] += 1
+                elif block.get("type") == "text" and block.get("text", "").strip():
+                    step["messages"].append(r.clean(block["text"], "assistant message"))
+                elif block.get("type") == "tool_use":
+                    step["calls"].append(claude_tool(r, block, results.get(block.get("id")), structured.get(block.get("id"))))
+    for s in steps:
+        s.pop("fresh_in", None)
+    active = 0.0
+    for n in sorted({s["turn"] for s in steps}):
+        in_turn = [s for s in steps if s["turn"] == n]
+        active += in_turn[-1]["t_abs"] - turn_start.get(n, in_turn[0]["t_abs"])
+    times = [ts(x["timestamp"]) for x in rows if x.get("timestamp")]
+    t0 = min([steps[0]["t_abs"]] + list(turn_start.values())) if steps else (min(times) if times else 0)
+    for e in events:
+        e["t"] = round(e["t"] - t0, 1)
+    return {
+        "agent": "Claude Code", "agent_version": version, "originator": first.get("entrypoint"),
+        "model": model or "unknown", "context_window": None, "t0": t0, "end": max(times) if times else None,
+        "active_s": round(active, 1) if steps else None, "prompts": prompts, "last_ts": max(times) if times else None,
+        "finished": (lambda last: last.get("type") == "assistant" and (last.get("message") or {}).get("stop_reason") == "end_turn")(
+            next((x for x in reversed(rows) if x.get("type") in ("assistant", "user")), {})),
+        "automated": first.get("entrypoint") in ("sdk-cli", "sdk-py", "sdk-ts") or bool(first.get("isSidechain")),
+        "task": task, "context": context, "steps": steps, "events": events,
+        "long_gap_s": 3600,  # Claude Code writes 1-hour cache entries
+    }
+
+
+# ---------------------------------------------------------------- shared
+def cache_event(s, prev, nxt, compacted, shared, long_gap):
+    """shared: tokens cached on the session's first call, i.e. the prefix every session
+    shares (system prompt and tool definitions). Hitting only that much means this
+    conversation's own cache was gone. Anthropic logs a reason for some misses."""
+    if prev is None:
+        if s["input"] and s["cached"] < 0.5 * s["input"]:
+            return {"type": "cold_start", "extra_cost_usd": None, "reported_reason": s["cache_reason"]}
+        return None
+    expected = min(prev["input"], s["input"])
+    if s["input"] < 1024 or s["cached"] >= 0.5 * expected:
+        return None
+    gap = s["t"] - prev["t"]
+    kind = ("model_switch" if s["model"] != prev["model"] else
+            "after_compaction" if compacted else
+            "long_gap" if gap > long_gap else
+            "server_miss" if s["cached"] <= shared + 128 else
+            "prefix_changed")
+    pr = price_for(s["model"])
+    extra = (expected - s["cached"]) * (pr["fresh"] - pr["cached"]) / 1e6 if pr else None
+    return {
+        "type": kind,
+        "reported_reason": s["cache_reason"],
+        "gap_s": round(gap, 1),
+        "expected_cached": expected,
+        "prev_hit_pct": round(100 * prev["cached"] / prev["input"], 1) if prev["input"] else None,
+        "next_hit_pct": round(100 * nxt["cached"] / nxt["input"], 1) if nxt and nxt["input"] else None,
+        "recovered_next": bool(nxt and nxt["cached"] >= 0.8 * min(s["input"], nxt["input"])),
+        "same_model": s["model"] == prev["model"],
+        "extra_cost_usd": round(extra, 4) if extra is not None else None,
+    }
+
+
+def finish(parsed):
+    steps, events, window = parsed["steps"], parsed["events"], parsed["context_window"]
+    t0 = parsed["t0"]
+    for i, s in enumerate(steps):
+        s["step"] = i + 1
+        s["t"] = round(s.pop("t_abs") - t0, 1)
+        s["fresh"] = s["input"] - s["cached"]
+        pr = price_for(s["model"])
+        s["cost_usd"] = None if not pr else (
+            (s["fresh"] - s["write_5m"] - s["write_1h"]) * pr["fresh"] + s["cached"] * pr["cached"]
+            + s["write_5m"] * pr["write_5m"] + s["write_1h"] * pr["write_1h"] + s["output"] * pr["output"]) / 1e6
+    # Put "step" first for readability.
+    steps[:] = [{"step": s.pop("step"), **s} for s in steps]
+    tot = {k: sum(s[k] for s in steps) for k in ("input", "cached", "fresh", "write_5m", "write_1h", "output", "reasoning")}
+    tot["cache_write"] = tot["write_5m"] + tot["write_1h"]
+    end = parsed["end"]
+    derived = {
+        "steps": len(steps),
+        "duration_s": round(end - t0, 1) if end else None,
+        "active_s": round(parsed["active_s"], 1) if parsed.get("active_s") else None,
+        "commands": sum(len(c["commands"]) for s in steps for c in s["calls"]),
+        "failed_commands": sum(1 for s in steps for c in s["calls"] for m in c["commands"] if m["exit_code"] not in (0, None)),
+        "files_edited": len({e["path"] for s in steps for c in s["calls"] for e in c["edits"]}),
+        "lines_added": sum(e["added"] for s in steps for c in s["calls"] for e in c["edits"]),
+        "lines_removed": sum(e["removed"] for s in steps for c in s["calls"] for e in c["edits"]),
+        "tokens": tot,
+        "cache_hit_pct": round(100 * tot["cached"] / tot["input"], 1) if tot["input"] else None,
+        "first_input": steps[0]["input"] if steps else None,
+        "max_input": max((s["input"] for s in steps), default=None),
+        "max_window_pct": round(100 * max(s["input"] for s in steps) / window, 1) if steps and window else None,
+        "context_chars": sum(c["chars"] for c in parsed["context"]),
+        "compactions": len(events),
+    }
+    models = sorted({s["model"] for s in steps if s["model"]})
+    priced = bool(steps) and all(price_for(m) for m in models)
+    if priced:
+        parts = {"fresh": 0.0, "cache_write": 0.0, "cached": 0.0, "output": 0.0}
+        for s in steps:
+            pr = price_for(s["model"])
+            parts["fresh"] += (s["fresh"] - s["write_5m"] - s["write_1h"]) * pr["fresh"] / 1e6
+            parts["cache_write"] += (s["write_5m"] * pr["write_5m"] + s["write_1h"] * pr["write_1h"]) / 1e6
+            parts["cached"] += s["cached"] * pr["cached"] / 1e6
+            parts["output"] += s["output"] * pr["output"] / 1e6
+        total = sum(parts.values())
+        derived["cost_usd"] = {k: round(v, 4) for k, v in parts.items()} | {"total": round(total, 4)}
+        derived["cost_pct"] = {k: round(100 * v / total, 1) if total else 0.0 for k, v in parts.items()}
+        base = tot["input"] + tot["output"]
+        derived["token_pct"] = {"fresh": round(100 * (tot["fresh"] - tot["cache_write"]) / base, 1),
+                                "cache_write": round(100 * tot["cache_write"] / base, 1),
+                                "cached": round(100 * tot["cached"] / base, 1),
+                                "output": round(100 * tot["output"] / base, 1)}
+    compacted_before = {e["after_step"] + 1 for e in events}
+    shared = steps[0]["cached"] if steps else 0
+    for i, s in enumerate(steps):
+        prev = steps[i - 1] if i else None
+        nxt = steps[i + 1] if i + 1 < len(steps) else None
+        s["gap_s"] = round(s["t"] - prev["t"], 1) if prev else None
+        s["input_delta"] = s["input"] - prev["input"] if prev else None
+        s["cache_hit_pct"] = round(100 * s["cached"] / s["input"], 1) if s["input"] else None
+        s["window_pct"] = round(100 * s["input"] / window, 1) if window else None
+        if priced and derived["cost_usd"]["total"]:
+            s["cost_pct"] = round(100 * s["cost_usd"] / derived["cost_usd"]["total"], 1)
+        s["cache_event"] = cache_event(s, prev, nxt, s["step"] in compacted_before, shared, parsed["long_gap_s"])
+    by_type = {}
+    for s in steps:
+        if s["cache_event"]:
+            by_type[s["cache_event"]["type"]] = by_type.get(s["cache_event"]["type"], 0) + 1
+    derived["cache_events"] = by_type
+    derived["cache_extra_cost_usd"] = round(sum(s["cache_event"]["extra_cost_usd"] or 0 for s in steps if s["cache_event"]), 4)
+    derived["turns"] = []
+    for n in sorted({s["turn"] for s in steps}):
+        in_turn = [s for s in steps if s["turn"] == n]
+        before = steps[in_turn[0]["step"] - 2] if in_turn[0]["step"] > 1 else None
+        prompts = parsed.get("prompts") or []
+        derived["turns"].append({"turn": n, "prompt": prompts[n - 1] if n - 1 < len(prompts) else None,
+                                 "first_step": in_turn[0]["step"], "last_step": in_turn[-1]["step"],
+                                 "model": in_turn[0]["model"],
+                                 "gap_before_s": round(in_turn[0]["t"] - before["t"], 1) if before else None})
+    last_event = parsed.get("last_ts") or parsed["end"] or (t0 + steps[-1]["t"] if steps else t0)
+    idle = time.time() - last_event
+    status = "finished" if parsed.get("finished") else "running" if idle < 600 else "unfinished"
+    main_price = price_for(parsed["model"])
+    return {
+        "schema": 3,
+        "agent": parsed["agent"],
+        "agent_version": parsed["agent_version"],
+        "originator": parsed["originator"],
+        "status": status,
+        "automated": bool(parsed.get("automated")),
+        "snapshot_at": datetime.fromtimestamp(last_event).astimezone().isoformat(timespec="minutes") if last_event else None,
+        "model": parsed["model"],
+        "context_window": window,
+        "price": {"date": PRICE_DATE, "usd_per_mtok": main_price} if main_price else None,
+        "prices": {m: price_for(m) for m in models if price_for(m)},
+        "task": parsed["task"],
+        "context": parsed["context"],
+        "derived": derived,
+        "events": events,
+        "steps": steps,
+        "redaction": {"repo": "/repo", "home": "~",
+                      "personal_outputs": "commands and reads touching files outside the repo keep size only",
+                      "context": "injected context keeps size only"},
+    }
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("session")
+    ap.add_argument("-o", "--out", required=True)
+    ap.add_argument("--repo", help="directory the agent worked in (default: session cwd)")
+    ap.add_argument("--home", default=str(Path.home()))
+    ap.add_argument("--redact", action="append", default=[], metavar="TEXT",
+                    help="extra text to hide wherever it appears (a name, a handle, a client); repeatable")
+    ap.add_argument("--no-git-identity", action="store_true", help="do not auto-hide git user.name / user.email")
+    args = ap.parse_args()
+    rows = [json.loads(line) for line in open(args.session) if line.strip()]
+    r = Redactor(args.repo, args.home, args.redact + ([] if args.no_git_identity else git_identity()))
+    codex = any(x.get("type") == "session_meta" for x in rows[:5])
+    parsed = parse_codex(rows, r) if codex else parse_claude(rows, r)
+    if parsed.get("prompts"):
+        parsed["task"] = parsed["prompts"][0]   # what the user said first, not injected context
+    run = finish(parsed)
+    require_clean(run, "run.json")
+    Path(args.out).write_text(json.dumps(run, ensure_ascii=False, indent=1))
+    d = run["derived"]
+    print(f"{run['agent']}: {d['steps']} steps, {d['commands']} commands, {d['files_edited']} files edited → {args.out}",
+          file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

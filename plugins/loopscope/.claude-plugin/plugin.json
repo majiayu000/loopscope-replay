@@ -1,0 +1,22 @@
+{
+  "name": "loopscope",
+  "version": "0.1.0",
+  "description": "Replay a Codex or Claude Code session in offline HTML. Inspect failures, code changes, test reruns and token use.",
+  "author": {
+    "name": "majiayu000",
+    "url": "https://github.com/majiayu000"
+  },
+  "homepage": "https://majiayu000.github.io/loopscope-replay/",
+  "repository": "https://github.com/majiayu000/loopscope-replay",
+  "license": "MIT",
+  "keywords": [
+    "session-replay",
+    "explain",
+    "agent-log",
+    "codex",
+    "claude-code",
+    "cost",
+    "cache",
+    "transcript"
+  ]
+}

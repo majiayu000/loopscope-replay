@@ -1,0 +1,829 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CSV 导入成功了，换行却丢了</title>
+<meta name="date" content="2026-01-05">
+<meta name="description" content="">
+<meta name="draft" content="true">
+<style>
+:root {
+  color-scheme:light;
+  --bg:#f7f8fa;--paper:#fff;--soft:#f4f6fa;--ink:#161d30;--ink2:#404961;--muted:#647087;
+  --line:#dfe4ed;--accent:#4a46c8;--tint:#efefff;--brand:#544de1;--ok:#087459;--bad:#bd3f34;
+  --cache:#8d92ff;--fresh:#6ddace;--out:#f5c06c;--write:#e592f1;
+  --mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+}
+:root[data-theme="dark"] {
+  color-scheme:dark;--bg:#0d1019;--paper:#151a27;--soft:#1c2231;--ink:#f3f4ff;--ink2:#ced4e4;
+  --muted:#a4aec5;--line:#2b3245;--accent:#b7b5ff;--tint:#252744;--ok:#61d9b5;--bad:#ff998d;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 var(--sans);overflow-wrap:anywhere}
+h1,h2,h3,p{margin:0}
+h2{font-size:16px;line-height:1.45;letter-spacing:-.015em}
+a{color:var(--accent);text-decoration:none}
+button,a,.legend,.legend span,.overline,.nav,.controls,.jumps,.deck-head,.modal-head,.inspect-head,.call-h{display:flex;align-items:center;gap:8px}
+button,.save{border:0;font:600 14px/1.4 var(--sans);background:none;cursor:pointer;color:inherit;border-radius:9px;padding:0;justify-content:center}
+button:disabled{cursor:default;opacity:.36}
+button:not(:disabled):hover,a:hover{filter:brightness(.91)}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #9b99ff;outline-offset:3px}
+svg{height:17px;width:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.symbols{display:none}
+.wrap{max-width:1176px;margin:auto;padding:0 36px}
+header{background:var(--paper);border-bottom:1px solid var(--line)}
+.nav{min-height:70px;gap:16px}
+.brand{font-size:21px;letter-spacing:-.8px;font-weight:750;color:var(--ink);margin-right:auto;gap:10px}
+.brand svg{width:34px;height:34px;stroke:none}
+.jump{color:var(--ink2);font-size:14px;font-weight:550}
+.icon{width:36px;height:36px}
+.nav .icon:hover{background:var(--soft)}
+.save{background:var(--ink);color:var(--paper);min-height:37px;padding:0 16px;font-size:13px}
+.intro{display:flex;justify-content:space-between;align-items:center;gap:30px;margin:35px 0 25px}
+.overline{font:500 12px var(--mono);color:var(--muted);gap:12px}
+.overline span:first-child{color:var(--accent);font-weight:700}
+.overline span+span{border-left:1px solid var(--line);padding-left:12px}
+.overline .demo{border:none;border-radius:5px;background:var(--tint);color:var(--accent);font:600 12px var(--sans);padding:3px 8px}
+h1{font-size:clamp(28px,3.4vw,42px);letter-spacing:-.036em;line-height:1.22;margin:13px 0 10px;text-wrap:balance}
+.lede{font-size:16px;color:var(--ink2);max-width:56em}
+#test{flex:none;text-align:left;display:grid;grid-template-columns:1fr auto;gap:5px 18px;justify-items:start;padding:13px 16px;border:1px solid var(--line);border-radius:13px;background:var(--paper)}
+#test small{color:var(--muted);font-size:12px;font-weight:500}
+#test strong{grid-row:2;font-size:15px}
+#test svg{grid-column:2;grid-row:1/3;color:var(--muted)}
+#test:hover,.dot:hover{border-color:var(--accent)}
+.banner,.uncertain{padding:14px 18px;border:1px solid var(--line);border-left:3px solid #e79d40;border-radius:8px;margin:15px 0;background:var(--paper)}
+#player,#usage{scroll-margin-top:20px}
+.deck{background:radial-gradient(ellipse at top right,#25294b,transparent 65%),#171b30;border:1px solid #2e3552;color:#fff;border-radius:20px;padding:21px 26px 18px;box-shadow:0 8px 22px #161b3310}
+.deck-head,.modal-head,.inspect-head{justify-content:space-between}
+.deck-head h2{font-weight:600;font-size:15px}
+.legend{gap:15px;flex-wrap:wrap;color:#d6daee;font-size:12px}
+.legend span{gap:6px}
+.deck-head h2 span{font:12px var(--mono);margin-left:10px;color:#b8c0dc}
+.mobile-phase{display:none}
+.legend i,.jumps button::before{display:inline-block;width:8px;height:8px;border-radius:3px}
+#chart-wrap{position:relative;margin-top:12px}
+#chart{width:100%;height:112px;display:block;stroke:none;overflow:visible;cursor:crosshair;touch-action:pan-y}
+#hint{position:absolute;max-width:min(96%,380px);bottom:72%;transform:translateX(-50%);padding:7px 12px;border-radius:7px;box-shadow:0 4px 18px #0003;color:#131833;background:#fff;font-size:12px;pointer-events:none;white-space:pre-line}
+#seek{display:block;width:100%;margin:1px 0 10px;appearance:none;height:22px;background:linear-gradient(90deg,#b4b9ff var(--pct),#494f6b var(--pct)) center/100% 3px no-repeat;cursor:pointer}
+#seek::-webkit-slider-thumb{appearance:none;background:#fff;border:3px solid #a29aff;width:14px;height:14px;border-radius:100%}
+#seek::-moz-range-thumb{background:#fff;border:3px solid #a29aff;width:9px;height:9px;border-radius:100%}
+.controls button{font-size:13px;min-height:34px}
+.controls button:not(:disabled):hover{background:#ffffff22;filter:none}
+#play,#play:not(:disabled):hover{background:#fff;color:#161b33}
+#play{width:96px;height:38px;padding:0 10px;white-space:nowrap}
+#play:hover{opacity:.88}
+#play svg{height:15px;width:15px}
+#counter,#speed{font:600 13px var(--mono);white-space:nowrap}
+#counter{color:#dbdef5}
+#speed{min-width:47px;border:1px solid #525871}
+.jumps{margin-left:auto;justify-content:flex-end}
+.jumps button{color:#e4e7ff;padding:0 11px;border:1px solid #464d68;font-weight:500;white-space:nowrap}
+.jumps button::before{content:"";border-radius:50%;background:var(--out)}
+#fails::before{background:#ff8d88}
+#changes::before{background:var(--fresh)}
+.workspace{display:grid;grid-template-columns:minmax(244px,29%) minmax(0,1fr);gap:22px;margin:23px 0 28px;align-items:start}
+aside,.inspection,.review,.appendix{border:1px solid var(--line);border-radius:16px;background:var(--paper);min-width:0}
+aside{padding:0 10px 10px}
+aside h2,.inspect-head{display:flex;align-items:center;height:55px;padding:0 12px}
+.flow{display:grid;gap:5px}
+.dot{padding:14px 12px;border:1px solid transparent;display:grid;text-align:left;align-items:baseline;grid-template-columns:25px minmax(0,1fr) auto;gap:6px 7px;border-radius:11px}
+.dot .n{font:600 12px var(--mono);color:var(--muted)}
+.dot strong{font-size:15px}
+.dot small{color:var(--muted);font:12px var(--mono)}
+.dot .b,.dot .ev{grid-column:2/4;font-weight:400;font-size:13px;line-height:1.6;color:var(--ink2)}
+.dot .ev{color:var(--muted);font-size:12px}
+.dot.failed .ev,.dot.retried .ev{font-weight:500}
+.ev:empty,.flow:empty,.review:empty,footer span:empty{display:none}
+.dot.failed .ev,.dot.retried .ev{color:var(--bad)}
+.dot[aria-current=true]{background:var(--tint);color:var(--accent)}
+.dot[aria-current=true] .n{color:var(--accent)}
+.inspect-head{padding:0 23px;border-bottom:1px solid var(--line);font-size:13px;color:var(--accent)}
+#elapsed{font:13px var(--mono);color:var(--muted);white-space:nowrap}
+#step,.review,.appendix{padding:22px 24px}
+h3{font-size:23px;line-height:1.4;letter-spacing:-.025em}
+.annot{color:var(--ink2);margin:7px 0 16px}
+.meta,.think,.hidden-out{font-size:13px;color:var(--muted);margin:12px 0}
+.call,.say,.event,.tok{margin-top:15px;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.call-h{padding:10px 14px;background:var(--soft);font-size:13px;color:var(--muted);flex-wrap:wrap}
+.k{font-weight:600;color:var(--ink2)}
+.st{margin-left:auto;font:600 12px var(--mono)}
+pre,code{font:13px/1.65 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2}
+code{background:var(--soft);padding:2px 4px;border-radius:4px}
+pre,.hidden-out{margin:0;padding:12px 15px;overflow:auto;max-height:385px}
+pre.out{color:var(--ink2);border-top:1px dashed var(--line)}
+pre.diff{padding:10px 0}
+.diff span{display:block;padding:0 15px;min-height:1.65em}
+.plus{background:#24b88412;color:var(--ok)}
+.minus{background:#fa735615;color:var(--bad)}
+.say,.event,.tok{padding:12px 15px;background:var(--soft);border:none;color:var(--ink2);font-size:14px}
+.say{white-space:pre-wrap}
+.say small{display:block;font-weight:600;color:var(--accent);margin-bottom:4px}
+.you{border-left:3px solid #8984f2}
+details{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
+summary{cursor:pointer;color:var(--muted);font-size:13px;font-weight:550}
+ul{margin:5px 0 0;padding-left:20px}
+.stack{height:6px;border-radius:4px;display:flex;overflow:hidden}
+.tok .row{display:flex;gap:6px 15px;flex-wrap:wrap;font-size:12px;margin-top:8px}
+.review,.appendix{margin:22px 0;color:var(--ink2)}
+.review h2,.appendix h2{font-size:19px;color:var(--ink);margin:24px 0 8px}
+.review>h2:first-child,.appendix h2:first-child{margin-top:0}
+.review p,.appendix p{margin:10px 0}
+.story .row{display:grid;grid-template-columns:130px 1fr;padding:10px 0;gap:6px}
+.story b{color:var(--ink);font-size:14px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:15px 0}
+.fact{background:var(--soft);border-radius:10px;padding:16px}
+.fact b{display:block;font-size:24px;color:var(--ink);line-height:1.4;letter-spacing:-.03em}
+.fact span{color:var(--muted);font-size:13px}
+.bar-row{display:grid;grid-template-columns:minmax(100px,25%) 1fr 76px;gap:12px;align-items:center;font-size:13px;padding:4px 0}
+.bar-row .n{text-align:right;font:12px var(--mono)}
+.fill,.track{height:8px;border-radius:4px;background:var(--soft)}
+.fill{background:var(--brand)}
+table{border-collapse:collapse;text-align:left;width:100%;font-size:14px}
+td,th{border-bottom:1px solid var(--line);padding:10px 6px}
+td.num,th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+footer{display:flex;justify-content:space-between;gap:18px;font-size:13px;color:var(--muted);padding-bottom:44px}
+footer a{flex:none;margin-left:auto}
+dialog{width:min(94%,570px);background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:22px}
+dialog::backdrop{background:#0c102a96}
+dialog p{font-size:14px;color:var(--ink2);margin:10px 0}
+dialog canvas{width:100%;display:block;margin:16px 0;border-radius:12px}
+#close{width:32px;height:32px;font-size:24px;background:var(--soft)}
+.recap{border:1px solid var(--line);border-radius:15px;background:var(--paper);margin-bottom:16px;overflow:hidden}
+.recap-head{display:flex;align-items:center;gap:12px;padding:12px 18px}
+.recap-head h2{font-size:14px;flex:none}
+.recap-head p{color:var(--ink2);font-size:13px}
+#watch{margin-left:auto;flex:none;font-size:13px;background:var(--tint);color:var(--accent);padding:7px 12px}
+#watch svg{width:12px;height:12px}
+#watch[aria-pressed=true]{color:#fff;background:var(--brand)}
+#trail{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);border-top:1px solid var(--line)}
+#trail button{flex-direction:column;align-items:stretch;justify-content:start;gap:5px;padding:13px 18px;position:relative;border-radius:0;min-width:0;text-align:left}
+#trail button+button{border-left:1px solid var(--line)}
+#trail button:is(:hover,[aria-current=true]){background:var(--tint);filter:none}
+#trail button[aria-current=true]{box-shadow:inset 0 -3px var(--accent)}
+#trail button:focus-visible{outline-offset:-3px}
+#trail small{font-size:12px;display:flex;align-items:center;gap:7px;color:var(--muted)}
+#trail b{font:600 12px var(--mono);padding:2px 5px;border-radius:4px;background:var(--soft);color:var(--ink2)}
+#trail strong{text-overflow:ellipsis;white-space:nowrap;overflow:hidden;font-size:14px}
+#trail small::after{content:'';background:var(--point);width:7px;height:7px;border-radius:50%;flex:none}
+@media(max-width:760px){
+  .recap-head{display:grid;grid-template-columns:auto 1fr;padding:10px 12px;gap:5px}
+  .recap-head p{grid-row:2;grid-column:1/-1}
+  #watch{grid-row:1;grid-column:2;padding:6px 10px}
+  #trail{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #trail button{padding:10px 11px;gap:4px}
+  #trail button:nth-child(odd){border-left:none}
+  #trail button:nth-child(n+3){border-top:1px solid var(--line)}
+  #trail button:only-child{grid-column:1/-1}
+  #trail strong{font-size:13px}
+  #trail small{font-size:11px;gap:5px}
+}
+#mode{display:flex;align-items:center;gap:10px;font-size:12px;color:#e7e8ff;margin-bottom:10px}
+#show-all{flex:none;font-size:12px;color:white;border:1px solid #666b86;border-radius:6px;padding:4px 10px}
+@media(max-width:900px){
+  .wrap{padding:0 23px}.controls{flex-wrap:wrap}.jumps{gap:6px}.jumps button{padding:0 8px}
+  .workspace{gap:14px}.dot{padding:12px 8px;grid-template-columns:20px minmax(0,1fr) auto}
+}
+@media(max-width:760px){
+  .intro{display:block;margin:23px 0 17px}.lede{font-size:15px}
+  #test{display:flex;justify-content:start;padding:6px 0;gap:8px;margin-top:9px;background:none;border:none}
+  #test strong{font-size:13px}.workspace{grid-template-columns:1fr;margin-top:13px;gap:10px}
+  .flow{display:flex;overflow:auto;scrollbar-width:thin;gap:6px;scroll-snap-type:x proximity}
+  aside{padding:0;border:0;background:none}aside h2,.dot small,.dot .b,.dot .ev{display:none}
+  .dot{flex:none;display:flex;align-items:center;padding:10px 11px;border-color:var(--line);background:var(--paper);scroll-snap-align:start;max-width:90%}
+  .dot strong{font-size:13px}.dot[aria-current=true]{border-color:var(--accent)}
+  .deck{padding:16px;border-radius:15px}.jumps{flex-basis:100%;margin-top:5px;justify-content:start;flex-wrap:wrap}
+  .jumps:empty{display:none}.jumps button{font-size:12px;min-height:32px}
+  .controls{gap:6px}#speed{margin-left:auto}.inspect-head{padding:0 16px;height:auto;min-height:44px}
+  .deck-head h2 span{display:none}.mobile-phase:not(:empty){display:block;font-size:12px;color:var(--muted);margin:0 0 9px}.legend{gap:4px 10px;justify-content:end}.legend span{font-size:11px}.deck-head h2{flex:none;font-size:13px}
+  .nav{min-height:59px;gap:9px}.brand{font-size:18px;gap:7px}.brand svg{width:29px;height:29px}
+  .save{padding:0 12px}.jump span{display:none}
+  #step,.review,.appendix{padding:15px}.story .row{grid-template-columns:1fr}
+  h3{font-size:20px}.facts{grid-template-columns:repeat(2,1fr)}.fact{padding:12px}.fact b{font-size:20px}
+  td,th{padding:8px 3px;font-size:12px}.bar-row{grid-template-columns:100px 1fr 56px;gap:8px}
+}
+@media(max-width:540px){
+  .wrap{padding:0 14px}.nav{gap:5px}.jump{display:flex;padding:7px}
+  .deck{padding:13px}.deck-head{flex-wrap:wrap}.legend{gap:5px 8px}
+  #play{width:80px;padding:0 5px;gap:5px}#chart{height:80px}.controls{gap:4px}.nav .icon,.nav .jump{width:30px}.nav .save{font-size:12px;padding:0 8px;gap:4px}
+  .controls .icon{width:30px}#speed{min-width:38px}
+  .jumps button{font-size:11px;padding:0 6px;gap:5px}
+  #play svg{width:12px}.fact span{font-size:12px}table{table-layout:fixed}
+}
+</style>
+</head>
+<body id="top">
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol viewBox="0 0 24 24" id="i-arrow"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+  <symbol viewBox="0 0 24 24" id="i-prev"><path d="M6 5v14m12-13L9 12l9 6z"/></symbol>
+  <symbol viewBox="0 0 24 24" id="i-next"><path d="M18 5v14M6 6l9 6-9 6z"/></symbol>
+  <symbol viewBox="0 0 24 24" id="i-play"><path d="M6 4.9a1 1 0 0 1 1.5-.87l12 7.1a1 1 0 0 1 0 1.74l-12 7.1A1 1 0 0 1 6 19z" fill="currentColor"/></symbol>
+  <symbol viewBox="0 0 24 24" id="i-pause"><path stroke-width="4" d="M8 5v14m8-14v14"/></symbol>
+  <symbol viewBox="0 0 24 24" id="i-theme"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></symbol>
+  <symbol viewBox="0 0 24 24" id="i-export"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+  <symbol viewBox="0 0 24 24" id="i-bars"><path d="M4 12v8m6-16v16m6-12v12m5-6v6"/></symbol>
+</svg>
+<header>
+  <div class="wrap nav">
+    <a class="brand" href="#top" aria-label="LoopScope">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="var(--brand)"/><path d="M30 21a10 10 0 1 1-7-10M29 8v7m-3-3.5h6" fill="none" stroke="white" stroke-width="2.6" stroke-linecap="round"/><path d="m18 16 7 5-7 5z" fill="white"/></svg>
+      LoopScope
+    </a>
+    <a href="#usage" class="jump"><svg><use href="#i-bars"/></svg><span data-l="usage"></span></a>
+    <button type="button" class="icon" id="theme"><svg><use href="#i-theme"/></svg></button>
+    <button type="button" class="save" id="share"><svg><use href="#i-export"/></svg><span data-l="share"></span></button>
+  </div>
+</header>
+<main class="wrap">
+  <div class="intro">
+    <div>
+      <div class="overline"><span>Codex CLI</span><span>2026-01-05</span><span class="demo">模拟演示</span></div>
+      <h1>CSV 导入成功了，换行却丢了</h1>
+      <p class="lede">行数检查通过后，原文对比发现备注少了换行。改用原始文本流后，两项检查都通过了。</p>
+    </div>
+    <button id="test" hidden type="button"><small data-l="lastTest"></small><strong></strong><svg><use href="#i-arrow"/></svg></button>
+  </div>
+  <div class="banner" id="status-banner" hidden></div>
+  <section class="recap" id="recap" hidden aria-labelledby="recap-title">
+    <div class="recap-head">
+      <h2 id="recap-title"></h2>
+      <p id="verdict"></p>
+      <button id="watch" type="button" aria-pressed="false"><svg><use href="#i-play"/></svg><span></span></button>
+    </div>
+    <div id="trail"></div>
+  </section>
+  <section id="player" tabindex="-1" aria-labelledby="timeline-heading">
+    <div class="deck">
+      <div id="mode" hidden><span id="position"></span><button type="button" id="show-all"></button></div>
+      <div class="deck-head"><h2 id="timeline-heading" title=""><b data-l="timeline"></b><span id="volume"></span></h2><div class="legend" id="legend"></div></div>
+      <div id="chart-wrap">
+        <svg id="chart" role="img"></svg>
+        <span id="hint" hidden></span>
+      </div>
+      <input type="range" id="seek" min="1" value="1" step="1">
+      <div class="controls">
+        <button type="button" id="play"><svg><use href="#i-play"/></svg><span data-l="play"></span></button>
+        <button class="icon" id="prev" type="button"><svg><use href="#i-prev"/></svg></button>
+        <div id="counter"></div>
+        <button class="icon" id="next" type="button"><svg><use href="#i-next"/></svg></button>
+        <button type="button" id="speed">1×</button>
+        <div class="jumps">
+          <button type="button" id="fails" hidden></button>
+          <button type="button" id="changes" hidden></button>
+          <button type="button" id="expensive" hidden></button>
+        </div>
+      </div>
+    </div>
+    <div class="workspace">
+      <aside><h2 data-l="stages"></h2><div class="flow"><button class="dot retried" type="button" data-phase="0"><span class="n">01</span><strong>复现拆行问题</strong><small>01–04</small><span class="b">一条订单被读成了两条。</span><span class="ev">1 条命令失败 · 1 个文件 · 1 次测试</span></button><button class="dot ok" type="button" data-phase="1"><span class="n">02</span><strong>第一次修复</strong><small>05–07</small><span class="b">行数正确了，备注却发生了变化。</span><span class="ev">1 个文件 · 1 次测试</span></button><button class="dot retried" type="button" data-phase="2"><span class="n">03</span><strong>补上原文检查</strong><small>08–10</small><span class="b">新断言找到了丢失的换行。</span><span class="ev">1 条命令失败 · 1 个文件 · 1 次测试</span></button><button class="dot ok" type="button" data-phase="3"><span class="n">04</span><strong>修复并复测</strong><small>11–14</small><span class="b">保留原始换行，检查完整测试集。</span><span class="ev">1 个文件 · 2 次测试</span></button></div></aside>
+      <section class="inspection">
+        <h2 class="inspect-head"><span id="stage-name"></span><span id="elapsed"></span></h2>
+        <div id="step" aria-live="polite"></div>
+      </section>
+    </div>
+  </section>
+  <section class="review">
+<div class="story"><div class="row"><b>这次的任务</b><span>导入带有多行备注的订单，保留备注原文。</span></div><div class="row"><b>结果</b><span>导入器改为直接读取原始文本流。模拟会话中，全部 12 个测试通过。</span></div><div class="row"><b>值得一提</b><span>导入测试要同时检查行数和单元格原文。只数行数，发现不了备注里丢失的换行。</span></div></div>
+<div class="uncertain"><b>仍不确定</b><ul><li>尚未验证不同编码或生产环境中的大型 CSV 文件。</li></ul></div>
+
+  </section>
+  <section class="appendix" id="usage">
+    <h2>用量与费用</h2>
+    <div class="facts" id="facts"></div>
+<h2>费用构成</h2>
+<p>这是虚构的会话示例。调用、用量、耗时和测试输出均为演示数据。</p>
+<table id="cost-table"></table>
+  </section>
+  <footer><span>LoopScope · 虚构演示，未使用真实会话。</span><a href="#top" data-l="top"></a></footer>
+</main>
+<dialog id="export" aria-labelledby="export-title">
+  <div class="modal-head"><h2 id="export-title" data-l="share"></h2><button id="close" type="button">×</button></div>
+  <p data-l="privacy"></p>
+  <canvas width="1200" height="630"></canvas>
+  <a class="save" id="download" download="loopscope.png"><svg><use href="#i-export"/></svg><span data-l="png"></span></a>
+</dialog>
+<script id="run-data" type="application/json">{"schema": 3, "agent": "Codex CLI", "agent_version": null, "originator": "codex-tui", "status": "finished", "automated": false, "snapshot_at": "2026-01-05T00:01:20+00:00", "model": "gpt-5.3-codex", "context_window": 128000, "price": {"date": "2026-10-04", "usd_per_mtok": {"fresh": 1.75, "cached": 0.175, "write_5m": 0.0, "write_1h": 0.0, "output": 14.0}}, "prices": {"gpt-5.3-codex": {"fresh": 1.75, "cached": 0.175, "write_5m": 0.0, "write_1h": 0.0, "output": 14.0}}, "task": "帮我修一下 CSV 导入。备注里有换行时，一条订单被拆成了两条。请保留原文。", "context": [{"label": "Codex system prompt", "chars": 0}], "derived": {"steps": 14, "duration_s": 80.0, "active_s": 80.0, "commands": 9, "failed_commands": 2, "files_edited": 2, "lines_added": 9, "lines_removed": 2, "tokens": {"input": 140470, "cached": 121600, "fresh": 18870, "write_5m": 0, "write_1h": 0, "output": 6625, "reasoning": 0, "cache_write": 0}, "cache_hit_pct": 86.6, "first_input": 4400, "max_input": 16200, "max_window_pct": 12.7, "context_chars": 0, "compactions": 0, "cost_usd": {"fresh": 0.033, "cache_write": 0.0, "cached": 0.0213, "output": 0.0927, "total": 0.1471}, "cost_pct": {"fresh": 22.5, "cache_write": 0.0, "cached": 14.5, "output": 63.1}, "token_pct": {"fresh": 12.8, "cache_write": 0.0, "cached": 82.7, "output": 4.5}, "cache_events": {"cold_start": 1}, "cache_extra_cost_usd": 0, "turns": [{"turn": 1, "prompt": "帮我修一下 CSV 导入。备注里有换行时，一条订单被拆成了两条。请保留原文。", "first_step": 1, "last_step": 14, "model": "gpt-5.3-codex", "gap_before_s": null}]}, "events": [], "steps": [{"step": 1, "turn": 1, "model": "gpt-5.3-codex", "input": 4400, "cached": 0, "write_5m": 0, "write_1h": 0, "output": 335, "reasoning": 0, "cache_reason": null, "reasoning_blocks": 0, "messages": [], "calls": [{"tool": "exec_command", "commands": [{"cmd": "cat sample.csv", "types": ["read"], "exit_code": 0, "seconds": 1.0, "output_chars": 15, "output": "7,\"周一送达\n请先电话联系\""}], "edits": [], "other": []}], "t": 3.0, "fresh": 4400, "cost_usd": 0.01239, "gap_s": null, "input_delta": null, "cache_hit_pct": 0.0, "window_pct": 3.4, "cost_pct": 8.4, "cache_event": {"type": "cold_start", "extra_cost_usd": null, "reported_reason": null}}, {"step": 2, "turn": 1, "model": "gpt-5.3-codex", "input": 5300, "cached": 4096, "write_5m": 0, "write_1h": 0, "output": 352, "reasoning": 0, "cache_reason": null, "reasoning_blocks": 0, "messages": [], "calls": [{"tool": "exec_command", "commands": [{"cmd": "cat orders.py", "types": ["read"], "exit_code": 0, "seconds": 1.0, "output_chars": 75, "output": "def parse(text):\n    return [line.split(\",\") for line in text.splitlines()]"}], "edits": [], "other": []}], "t": 9.0, "fresh": 1204, "cost_usd": 0.0077518000000000005, "gap_s": 6.0, "input_delta": 900, "cache_hit_pct": 77.3, "window_pct": 4.1, "cost_pct": 5.3, "cache_event": null}, {"step": 3, "turn": 1, "model": "gpt-5.3-codex", "input": 6200, "cached": 5120, "write_5m": 0, "write_1h": 0, "output": 516, "reasoning": 0, "cache_reason": null, "reasoning_blocks": 0, "messages": [], "calls": [{"tool": "apply_patch", "commands": [], "edits": [{"path": "test_orders.py", "change": "update", "added": 3, "removed": 0, "diff": "+def test_multiline():\n+    rows = parse('7,\"周一送达\\n请先电话联系\"')\n+    assert len(rows) == 1"}], "other": [{"type": "apply_patch"}]}], "t": 14.0, "fresh": 1080, "cost_usd": 0.01001, "gap_s": 5.0, "input_delta": 900, "cache_hit_pct": 82.6, "window_pct": 4.8, "cost_pct": 6.8, "cache_event": null}, {"step": 4, "turn": 1, "model": "gpt-5.3-codex", "input": 6900, "cached": 6016, "write_5m": 0, "write_1h": 0, "output": 381, "reasoning": 0, "cache_reason": null, "reasoning_blocks": 0, "messages": [], "calls": [{"tool": "exec_command", "commands": [{"cmd": "pytest -q -k multiline", "types": ["unknown"], "exit_code": 1, "seconds": 1.0, "output_chars": 40, "output": "E  assert 2 == 1\n1 failed, 11 deselected"}], "edits": [], "other": []}], "t": 18.0, "fresh": 884, "cost_usd": 0.0079338, "gap_s": 4.0, "input_delta": 700, "cache_hit_pct": 87.2, "window_pct": 5.4, "cost_pct": 5.4, "cache_event": null}, {"step": 5, "turn": 1, "model": "gpt-5.3-codex", "input": 7600, "cached": 6656, "write_5m": 0, "write_1h": 0, "output": 680, "reasoning": 0, "cache_reason": null, "reasoning_blocks": 0, "messages": [], "calls": [{"tool": "apply_patch", "commands": [], "edits": [{"path": "orders.py", "change": "update", "added": 3, "removed": 1, "diff": "+import csv\n+\n def parse(text):\n-    return [line.split(\",\") for line in text.splitlines()]\n+    return list(csv.reader(text.splitlines()))"}], "other": [{"type": "apply_patch"}]}], "t": 26.0, "fresh": 944, "cost_usd": 0.012336799999999998, "gap_s": 8.0, "input_delta": 700, "cache_hit_pct": 87.6, "window_pct": 5.9, "cost_pct": 8.4, "cache_event": null}, {"step": 6, "turn": 1, "model": "gpt-5.3-codex", "input": 8450, "cached": 7424, "write_5m": 0, "write_1h": 0, "output": 212, "reasoning": 0, "cache_reason": null, "reasoning_blocks": 0, "messages": [], "calls": [{"tool": "exec_command", "commands": [{"cmd": "pytest -q -k multiline", "types": ["unknown"], "exit_code": 0, "seconds": 1.0, "output_chars": 23, "output": "1 passed, 11 deselected"}], "edits": [], "other": []}], "t": 30.0, "fresh": 1026, "cost_usd": 0.0060627, "gap_s": 4.0, "input_delta": 850, "cache_hit_pct": 87.9, "window_pct": 6.6, "cost_pct": 4.1, "cache_event": null}, {"step": 7, "turn": 1, "model": "gpt-5.3-codex", "input": 8820, "cached": 8320, "write_5m": 0, "write_1h": 0, "output": 618, "reasoning": 0, "cache_reason": null, "reasoning_blocks": 0, "messages": [], "calls": [{"tool": "exec_command", "commands": [{"cmd": "python3 -c 'from orders import parse; print(parse(open(\"sample.csv\").read()))'", "types": ["unknown"], "exit_code": 0, "seconds": 1.0, "output_chars": 21, "output": "[['7', '周一送达请先电话联系']]"}], "edits": [], "other": []}], "t": 34.0, "fresh": 500, "cost_usd": 0.010983, "gap_s": 4.0, "input_delta": 370, "cache_hit_pct": 94.3, "window_pct": 6.9, "cost_pct": 7.5, "cache_event": null}, {"step": 8, "turn": 1, "model": "gpt-5.3-codex", "input": 9800, "cached": 8704, "write_5m": 0, "write_1h": 0, "output": 281, "reasoning": 0, "cache_reason": null, "reasoning_blocks": 0, "messages": [], "calls": [{"tool": "apply_patch", "commands": [], "edits": [{"path": "test_orders.py", "change": "update", "added": 1, "removed": 0, "diff": "     assert len(rows) == 1\n+    assert rows[0][1] == \"周一送达\\n请先电话联系\""}], "other": [{"type": "apply_patch"}]}], "t": 38.0, "fresh": 1096, "cost_usd": 0.0073752, "gap_s": 4.0, "input_delta": 980, "cache_hit_pct": 88.8, "window_pct": 7.7, "cost_pct": 5.0, "cache_event": null}, {"step": 9, "turn": 1, "model": "gpt-5.3-codex", "input": 11000, "cached": 9472, "write_5m": 0, "write_1h": 0, "output": 976, "reasoning": 0, "cache_reason": null, "reasoning_blocks": 0, "messages": [], "calls": [{"tool": "exec_command", "commands": [{"cmd": "pytest -q -k multiline", "types": ["unknown"], "exit_code": 1, "seconds": 1.0, "output_chars": 69, "output": "E  AssertionError\n- 周一送达\\n请先电话联系\n+ 周一送达请先电话联系\n1 failed, 11 deselected"}], "edits": [], "other": []}], "t": 49.0, "fresh": 1528, "cost_usd": 0.017995599999999997, "gap_s": 11.0, "input_delta": 1200, "cache_hit_pct": 86.1, "window_pct": 8.6, "cost_pct": 12.2, "cache_event": null}, {"step": 10, "turn": 1, "model": "gpt-5.3-codex", "input": 12300, "cached": 10880, "write_5m": 0, "write_1h": 0, "output": 323, "reasoning": 0, "cache_reason": null, "reasoning_blocks": 0, "messages": [], "calls": [{"tool": "exec_command", "commands": [{"cmd": "python3 -c 'print(\"A\\nB\".splitlines()); print(\"A\\nB\".splitlines(True))'", "types": ["unknown"], "exit_code": 0, "seconds": 1.0, "output_chars": 23, "output": "['A', 'B']\n['A\\n', 'B']"}], "edits": [], "other": []}], "t": 52.0, "fresh": 1420, "cost_usd": 0.008911, "gap_s": 3.0, "input_delta": 1300, "cache_hit_pct": 88.5, "window_pct": 9.6, "cost_pct": 6.1, "cache_event": null}, {"step": 11, "turn": 1, "model": "gpt-5.3-codex", "input": 13400, "cached": 12032, "write_5m": 0, "write_1h": 0, "output": 858, "reasoning": 0, "cache_reason": null, "reasoning_blocks": 0, "messages": [], "calls": [{"tool": "apply_patch", "commands": [], "edits": [{"path": "orders.py", "change": "update", "added": 2, "removed": 1, "diff": " import csv\n+from io import StringIO\n\n def parse(text):\n-    return list(csv.reader(text.splitlines()))\n+    return list(csv.reader(StringIO(text, newline=\"\")))"}], "other": [{"type": "apply_patch"}]}], "t": 64.0, "fresh": 1368, "cost_usd": 0.016511599999999998, "gap_s": 12.0, "input_delta": 1100, "cache_hit_pct": 89.8, "window_pct": 10.5, "cost_pct": 11.2, "cache_event": null}, {"step": 12, "turn": 1, "model": "gpt-5.3-codex", "input": 14700, "cached": 13184, "write_5m": 0, "write_1h": 0, "output": 292, "reasoning": 0, "cache_reason": null, "reasoning_blocks": 0, "messages": [], "calls": [{"tool": "exec_command", "commands": [{"cmd": "pytest -q -k multiline", "types": ["unknown"], "exit_code": 0, "seconds": 1.0, "output_chars": 23, "output": "1 passed, 11 deselected"}], "edits": [], "other": []}], "t": 68.0, "fresh": 1516, "cost_usd": 0.009048200000000001, "gap_s": 4.0, "input_delta": 1300, "cache_hit_pct": 89.7, "window_pct": 11.5, "cost_pct": 6.2, "cache_event": null}, {"step": 13, "turn": 1, "model": "gpt-5.3-codex", "input": 15400, "cached": 14336, "write_5m": 0, "write_1h": 0, "output": 301, "reasoning": 0, "cache_reason": null, "reasoning_blocks": 0, "messages": [], "calls": [{"tool": "exec_command", "commands": [{"cmd": "pytest -q", "types": ["unknown"], "exit_code": 0, "seconds": 1.0, "output_chars": 30, "output": "............  [100%]\n12 passed"}], "edits": [], "other": []}], "t": 73.0, "fresh": 1064, "cost_usd": 0.0085848, "gap_s": 5.0, "input_delta": 700, "cache_hit_pct": 93.1, "window_pct": 12.0, "cost_pct": 5.8, "cache_event": null}, {"step": 14, "turn": 1, "model": "gpt-5.3-codex", "input": 16200, "cached": 15360, "write_5m": 0, "write_1h": 0, "output": 500, "reasoning": 0, "cache_reason": null, "reasoning_blocks": 0, "messages": ["已修复带换行的备注被拆成多条订单的问题。测试同时检查订单数量和备注原文。全部 12 个测试通过，尚未用生产环境文件验证。"], "calls": [], "t": 78.0, "fresh": 840, "cost_usd": 0.011158, "gap_s": 5.0, "input_delta": 800, "cache_hit_pct": 94.8, "window_pct": 12.7, "cost_pct": 7.6, "cache_event": null}], "redaction": {"repo": "/repo", "home": "~", "personal_outputs": "commands and reads touching files outside the repo keep size only", "context": "injected context keeps size only"}, "synthetic": true}</script>
+<script id="article-data" type="application/json">{"steps": {"1": {"title": "先看一条出错的订单", "body": "第二列的引号跨了两行。文件里只有一条订单，备注包含两行文字。"}, "2": {"title": "检查导入函数", "body": "导入器先按行切开字符串，再拆字段。这一步已经丢掉了引号的边界。"}, "3": {"title": "写一个最小复现", "body": "先用行数证明订单被错误拆分。"}, "4": {"title": "确认订单被拆成两条", "body": "新增的测试按预期失败，先保留这个失败样本。"}, "5": {"title": "改用标准库解析", "body": "使用 CSV 解析器处理引号，但仍将拆开的行传给它。"}, "6": {"title": "行数检查通过", "body": "导入后只剩一条订单。这个检查没有比较第二列的内容。"}, "7": {"title": "对照原始备注", "body": "查看实际解析结果，两句话贴在了一起。原始换行已经消失。"}, "8": {"title": "把保留原文写进测试", "body": "加入逐字比较，避免只凭行数判断导入成功。"}, "9": {"title": "第二条断言失败", "body": "同一份输入，第一条断言通过，第二条定位到丢失的换行。"}, "10": {"title": "验证拆行行为", "body": "默认拆行会移除行尾字符。保留换行就能让解析器区分记录边界和备注内容。"}, "11": {"title": "让解析器读取原始文本流", "body": "改用内存文本流，保留原始换行字符。"}, "12": {"title": "同时检查行数和原文", "body": "同一个测试现在验证两件事，订单数量和备注原文都正确。"}, "13": {"title": "运行完整测试集", "body": "其他导入样例也通过了现有检查。"}, "14": {"title": "交代结果和边界", "body": "给用户说明修改与验证范围。"}}, "labels": {}, "phases": [{"title": "复现拆行问题", "body": "一条订单被读成了两条。", "steps": [1, 4]}, {"title": "第一次修复", "body": "行数正确了，备注却发生了变化。", "steps": [5, 7]}, {"title": "补上原文检查", "body": "新断言找到了丢失的换行。", "steps": [8, 10]}, {"title": "修复并复测", "body": "保留原始换行，检查完整测试集。", "steps": [11, 14]}]}</script>
+<script>
+(() => {
+  const run = JSON.parse(document.getElementById('run-data').textContent);
+  const art = JSON.parse(document.getElementById('article-data').textContent);
+  const zh = (document.documentElement.lang || '').startsWith('zh');
+  const claude = run.agent === 'Claude Code';
+  const T = zh ? {
+    sec: '秒', min: '分钟', hour: '小时', duration: '从开始到交付', active: '实际工作时长', activeTurns: n => `实际工作时长 · 共 ${n} 轮`, calls: '次模型调用', hit: '输入 token 命中缓存', est: '按公开价估算',
+    cache: '缓存读取', fresh: '新输入', write: '缓存写入', output: '输出（含推理）', window: '窗口占用', input: '输入',
+    reasoning: (n, t) => `▸ 推理 ${n} 段，${t} token，内容已加密，日志里不可读`, says: 'agent 写给用户',
+    hidden: n => `输出 ${n} 字符，读取的是仓库以外的个人文件，已隐藏`, failed: '失败', commands: n => `${n} 条命令`,
+    part: '部分', tokens: 'token', tokShare: '占 token', cost: '估算金额', costShare: '占金额', prev: '上一步', next: '下一步',
+    chart: '每次模型调用的输入 token，分为缓存与新输入', steps: '步骤', exit: c => `退出码 ${c}`,
+    kinds: {read: '读取', search: '搜索', list_files: '列目录', unknown: '命令'}, edit: '修改文件', context: '开工前注入的上下文',
+    turn: n => `第 ${n} 轮`, running: t => `这次会话还在进行中。本页是截至 ${t} 的快照，之后发生的事不在这里。`, unfinished: t => `这次会话没有正常结束（最后记录于 ${t}），可能被中断或仍在等待。`, you: n => `你说（第 ${n} 轮开始）`, phase: (k, t) => `阶段 ${k} · ${t}`, reported: r => `日志记录的原因：${r}`, extra: v => `比正常多花约 ${v}`,
+    ev: {
+      cold_start: ['冷启动', '会话的第一次调用，这段对话还没有缓存，只有各会话共用的开头可能命中。'],
+      server_miss: ['缓存未命中（原因待确认）', '和上一步间隔很短、模型没变、也没有压缩，这段对话的缓存却整段没命中。日志不记录原因。按 OpenAI 文档，缓存只存在单台服务器上，请求被分到没有这份缓存的机器时就会这样，这里是推断。'],
+      long_gap: ['间隔太久，缓存过期', '距上一步超过 30 分钟（OpenAI 文档写的复用期），缓存多半已经过期。'],
+      after_compaction: ['上下文刚被压缩', '压缩改写了前面的历史，请求开头变了，之前的缓存对不上。'],
+      model_switch: ['换了模型', '缓存不能跨模型复用。'],
+      prefix_changed: ['前面的内容变了', '只命中了开头一部分，之后的内容和上一次请求不再一致。']
+    },
+    evidence: e => [`距上一步 ${e.gap_s} 秒`, `上一步命中 ${e.prev_hit_pct}%`, e.next_hit_pct == null ? '没有下一步' : `下一步命中 ${e.next_hit_pct}%${e.recovered_next ? '，已恢复' : ''}`, e.same_model ? '模型没变' : '模型变了'],
+    other: t => ({wait: '▸ 等待上一条命令继续输出', stdin: '▸ 向运行中的进程输入', request_user_input_async: '▸ 向用户提问'}[t] || `▸ 调用 ${t}`)
+  } : {
+    sec: 's', min: 'min', hour: 'h', duration: 'start to finish', active: 'time spent working', activeTurns: n => `time spent working · ${n} turns`, calls: 'model calls', hit: 'input tokens from cache', est: 'at public prices',
+    cache: 'cache read', fresh: 'fresh input', write: 'cache write', output: 'output (incl. reasoning)', window: 'of window', input: 'input',
+    reasoning: (n, t) => `▸ ${n} reasoning block(s), ${t} tokens, encrypted in the log`, says: 'agent to user',
+    hidden: n => `${n} characters from a personal file outside the repo, hidden`, failed: 'failed', commands: n => `${n} command(s)`,
+    part: 'Part', tokens: 'Tokens', tokShare: 'Token share', cost: 'Est. cost', costShare: 'Cost share', prev: 'Previous', next: 'Next',
+    chart: 'Input tokens per model call, split into cached and fresh', steps: 'Steps', exit: c => `exit ${c}`,
+    kinds: {read: 'read', search: 'search', list_files: 'list', unknown: 'run'}, edit: 'edit', context: 'Injected context',
+    turn: n => `turn ${n}`, running: t => `This session is still running. This page is a snapshot as of ${t}.`, unfinished: t => `This session did not finish normally (last activity ${t}); it may have been interrupted.`, you: n => `you said (start of turn ${n})`, phase: (k, t) => `Stage ${k} · ${t}`, reported: r => `reason logged by the agent: ${r}`, extra: v => `about ${v} more than usual`,
+    ev: {
+      cold_start: ['Cold start', 'First call of the session: nothing of this conversation is cached yet; only the prefix shared by all sessions may hit.'],
+      server_miss: ['Cache miss (cause unknown)', 'Short gap, same model, no compaction, yet none of this conversation was served from cache. The log gives no reason. Per OpenAI docs a cache lives on one machine; a request routed elsewhere misses. This is an inference.'],
+      long_gap: ['Gap too long, cache expired', 'More than 30 minutes (OpenAI\'s documented reuse window) since the previous call.'],
+      after_compaction: ['Context was just compacted', 'Compaction rewrote the history, so the prompt no longer starts the same way.'],
+      model_switch: ['Model changed', 'Caches are not shared across models.'],
+      prefix_changed: ['Earlier content changed', 'Only the beginning matched; later content differs from the previous request.']
+    },
+    evidence: e => [`${e.gap_s}s after the previous call`, `previous call ${e.prev_hit_pct}% cached`, e.next_hit_pct == null ? 'no next call' : `next call ${e.next_hit_pct}% cached${e.recovered_next ? ', recovered' : ''}`, e.same_model ? 'same model' : 'model changed'],
+    other: t => ({wait: '▸ waited for a running command', stdin: '▸ wrote to a running process', request_user_input_async: '▸ asked the user'}[t] || `▸ called ${t}`)
+  };
+  const d = run.derived, steps = run.steps;
+  if (run.status && run.status !== 'finished') {
+    const b = document.getElementById('status-banner');
+    b.hidden = false;
+    b.textContent = run.status === 'running' ? T.running(run.snapshot_at) : T.unfinished(run.snapshot_at);
+  }
+  const fmt = n => n == null ? '—' : n.toLocaleString('en-US');
+  const usd = n => n == null ? '—' : '$' + n.toFixed(n < 0.1 ? 3 : 2);
+  const el = (tag, attrs = {}, ...kids) => {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === 'style') node.style.cssText = v; else if (k === 'text') node.textContent = v; else node.setAttribute(k, v);
+    }
+    node.append(...kids);
+    return node;
+  };
+  const $ = id => document.getElementById(id);
+  const L = zh ? {
+    usage:'用量', share:'导出统计卡', close:'关闭', lastTest:'最近一次测试命令', timeline:'调用轨迹', stages:'任务阶段',
+    top:'回到顶部 ↑', play:'播放', pause:'暂停', replay:'重播', theme:'切换明暗主题', speed:'切换播放速度',
+    fails:'失败', changes:'改动', peak:'最高费用', at:'第', unit:'步', metrics:'本步用量', demo:'模拟数据',
+    success:'退出码 0', unknown:'无退出码', time:'工作时长', total:'调用次数', err:'失败命令', edits:'改动文件',
+    privacy:'预览下方图片。它只含统计和调用分布。完整 HTML 含会话内容，请勿直接转发。',
+    png:'下载 PNG', card:'会话概览', cost:'估算费用', costTip:'金额按模型单价估算，不代表实付。',
+    empty:'没有可回放的调用', nextFail:'跳到下一处失败命令', nextEdit:'跳到下一次文件改动',
+    maxCost:'跳到估算费用最高的一步', none:'无数据', activity:'本步活动', stats:'切换到用量与费用'
+  } : {
+    usage:'Usage', share:'Export stats', close:'Close', lastTest:'Last test command', timeline:'Model calls', stages:'Stages',
+    top:'Back to top ↑', play:'Play', pause:'Pause', replay:'Replay', theme:'Toggle theme', speed:'Change playback speed',
+    fails:'Failures', changes:'Edits', peak:'Peak cost', at:'Step ', unit:'', metrics:'Step usage', demo:'Synthetic data',
+    success:'Exit 0', unknown:'No exit code', time:'Active time', total:'Calls', err:'Failed commands', edits:'Files edited',
+    privacy:'The image below contains only statistics and call volumes. The full HTML contains session content. Review it before sharing.',
+    png:'Download PNG', card:'Session overview', cost:'Est. cost', costTip:'Cost is an estimate at model rates, not a bill.',
+    empty:'No calls to replay', nextFail:'Jump to next failed command', nextEdit:'Jump to next file edit',
+    maxCost:'Jump to the call with the highest estimated cost', none:'No data', activity:'Activity', stats:'Jump to usage and cost'
+  };
+  for (const node of document.querySelectorAll('[data-l]')) node.textContent = L[node.dataset.l];
+  for (const [id, label] of Object.entries({prev:T.prev, next:T.next, theme:L.theme, speed:L.speed, close:L.close, seek:T.steps})) {
+    $(id).title = label;
+    $(id).setAttribute('aria-label', label);
+  }
+  document.querySelector('.jump').setAttribute('aria-label', L.stats);
+  if (!document.querySelector('.review').children.length) document.querySelector('.review').hidden = true;
+  const root = document.documentElement;
+  root.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  $('theme').onclick = () => root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+  const hasWrite = (d.tokens.cache_write || 0) > 0;
+  const series = [['cache', T.cache], ...(hasWrite ? [['write', T.write]] : []), ['fresh', T.fresh], ['out', zh ? '输出' : 'Output']];
+  $('legend').append(...series.map(([c, l]) => el('span', {}, el('i', {style: 'background:var(--' + c + ')'}), l)));
+  const secs = d.active_s ?? d.duration_s, turns = (d.turns || []).length;
+  const dur = secs == null ? "—" : secs >= 3600 ? `${(secs / 3600).toFixed(1)} ${T.hour}` : secs >= 120 ? `${Math.round(secs / 60)} ${T.min}` : `${Math.floor(secs)} ${T.sec}`;
+  const facts = [[dur, d.active_s == null ? T.duration : turns > 1 ? T.activeTurns(turns) : T.active], [fmt(d.steps), T.calls], [d.cache_hit_pct == null ? "—" : Math.round(d.cache_hit_pct) + "%", T.hit]];
+  if (d.cost_usd) facts.push([usd(d.cost_usd.total), T.est]);
+  document.getElementById('facts').append(...facts.map(([b, s]) => el('div', {class: 'fact'}, el('b', {text: b}), el('span', {text: s}))));
+
+  const ctx = document.getElementById('context-bars');
+  if (ctx && run.context?.length) {
+    const max = Math.max(...run.context.map(c => c.chars));
+    [...run.context].sort((a, b) => b.chars - a.chars).forEach(c => ctx.append(el('div', {class: 'bar-row'},
+      el('span', {text: (art.labels || {})[c.label] || c.label}),
+      el('div', {class: 'track'}, el('div', {class: 'fill', style: `width:${c.chars / (max || 1) * 100}%`})),
+      el('span', {class: 'n', text: fmt(c.chars)}))));
+  }
+  const costs = document.getElementById('cost-table');
+  if (costs && d.cost_usd) {
+    const rows = [[T.fresh, 'fresh'], ...(hasWrite ? [[T.write, 'cache_write']] : []), [T.cache, 'cached'], [T.output, 'output']];
+    costs.append(el('thead', {}, el('tr', {}, ...[T.part, T.tokens, T.tokShare, T.cost, T.costShare].map(h => el('th', {text: h})))),
+      el('tbody', {}, ...rows.map(([name, k]) => el('tr', {}, el('td', {text: name}), el('td', {class: 'num', text: fmt(k === 'fresh' ? d.tokens.fresh - (d.tokens.cache_write || 0) : d.tokens[k])}),
+        el('td', {class: 'num', text: `${d.token_pct[k]}%`}), el('td', {class: 'num', text: usd(d.cost_usd[k])}),
+        el('td', {class: 'num', text: `${d.cost_pct[k]}%`})))));
+  }
+
+  if (d.cost_usd) $('facts').after(el('small', {class:'meta',text:L.costTip}));
+  const phases = art.phases || [], notes = art.steps || {};
+  const tests = [[4, 1], [6, 0], [9, 1], [12, 0], [13, 0]];
+  const phaseOf = n => phases.findIndex(p => n >= p.steps[0] && n <= p.steps[1]);
+  const fail = m => m.exit_code != null && m.exit_code !== 0;
+  const failures = [], edits = [];
+  steps.forEach((s,i) => {
+    if (s.calls.some(c => c.commands.some(fail))) failures.push(i);
+    if (s.calls.some(c => c.edits.length)) edits.push(i);
+  });
+  const wrOf = s => (s.write_5m || 0) + (s.write_1h || 0);
+  const peak = Math.max(1, ...steps.map(s => s.input + s.output));
+  $('volume').textContent = fmt(d.tokens.input + d.tokens.output) + ' tokens';
+  const stepName = s => L.at + s.step + L.unit;
+  const titleOf = s => notes[s.step]?.title || stepName(s);
+  const labelOf = s => stepName(s) + (notes[s.step]?.title ? ' · ' + titleOf(s) : '');
+  const marker = c => {
+    if (!claude) return c == null ? L.unknown : c === 0 ? L.success : T.exit(c);
+    // Claude's tool results provide an error flag, not a process exit code.
+    if (c == null) return zh ? '缺少结果' : 'No result';
+    return c === 0 ? (zh ? '工具完成' : 'Tool completed') : (zh ? '工具报错' : 'Tool error');
+  };
+  const statusColor = c => c == null ? 'var(--muted)' : c === 0 ? 'var(--ok)' : 'var(--bad)';
+  const pad = n => String(n).padStart(2, '0');
+  const box = $('step'), seek = $('seek'), last = steps.length - 1;
+  let cur = 0, timer = null, speed = 1;
+
+  // The builder picks evidence from logged test results and edits. Notes only
+  // supply short titles and never determine the outcome or the selected steps.
+  const recap = {"points": [{"step": 6, "role": "earlier", "code": 0}, {"step": 9, "role": "failed", "code": 1}, {"step": 11, "role": "edit"}, {"step": 12, "role": "repeat", "code": 0}], "state": "repeat"};
+  const highlights = recap ? recap.points.map(p => steps.findIndex(s => s.step === p.step)) : [];
+  const copy = zh ? {
+    title:'关键回顾', watch:'只看关键步骤', all:'回到全部步骤', mode:'关键步骤',
+    labels:{earlier:'此前执行', failed:'测试命令失败', edit:'最后改动', repeat:'同一命令复测', different:'其他测试', test:'改动后测试'},
+    states:{
+      failed:'测试命令失败，之后没有识别到新的测试命令。',
+      unverified:'最后一次改动后，没有识别到新的测试命令。',
+      unknown:'测试结果缺失，请查看该步记录。',
+      different:'后来运行了其他测试，没有识别到对原命令的复测。',
+      repeat:claude ? '之前报错的测试命令再次运行，工具未报错。' : '之前失败的测试命令再次运行，退出码为 0。',
+      test:claude ? '最后一次改动后运行了测试，工具未报错。' : '最后一次改动后运行了测试，退出码为 0。'
+    }
+  } : {
+    title:'Key moments', watch:'Play highlights', all:'All steps', mode:'Highlights',
+    labels:{earlier:'Earlier run', failed:'Test command failed', edit:'Last edit', repeat:'Same command', different:'Other test', test:'Test after edit'},
+    states:{
+      failed:'A test command failed. No later test command was detected.',
+      unverified:'No test command was detected after the last edit.',
+      unknown:'A test result is missing. Inspect the step for details.',
+      different:'A different test ran. No matching rerun was found after the failure and any later edits.',
+      repeat:claude ? 'The same test command ran again without a tool error.' : 'The same test command ran again and exited with code 0.',
+      test:claude ? 'A test ran after the last edit without a tool error.' : 'A test command exited with code 0 after the last edit.'
+    }
+  };
+  let focused = false;
+  const focusPosition = () => highlights.indexOf(cur);
+  const advanceTo = offset => focused ? highlights[focusPosition() + offset] : cur + offset;
+  const atEnd = () => focused ? focusPosition() === highlights.length - 1 : cur === last;
+  if (recap) {
+    $('recap').hidden = false;
+    $('recap-title').textContent = copy.title;
+    $('verdict').textContent = copy.states[recap.state];
+    $('watch').hidden = highlights.length < 2;
+    recap.points.forEach(({step,role,code}, pos) => {
+      const s = steps[highlights[pos]];
+      const label = copy.labels[role];
+      const fallback = role === 'edit' ? T.edit : marker(code);
+      const b = el('button', {type:'button',title:labelOf(s)+' · '+fallback},
+        el('small',{},el('b',{text:pad(step)}),label),
+        el('strong',{text:notes[step]?.title || fallback}));
+      b.style.setProperty('--point',role === 'edit' ? 'var(--brand)' : statusColor(code));
+      b.onclick = () => {
+        jump(highlights[pos]);
+        $('player').scrollIntoView({block:'start'});
+      };
+      $('trail').append(b);
+    });
+  }
+  function showAll() {
+    focused = false;
+    stop();
+    render();
+  }
+  $('show-all').onclick = showAll;
+  $('watch').onclick = () => {
+    if (focused) return showAll();
+    focused = true;
+    go(highlights[0], true);
+    $('player').scrollIntoView({block:'start'});
+    $('play').focus({preventScroll:true});
+    schedule();
+  };
+  function paintRecap() {
+    if (!recap) return;
+    $('watch').setAttribute('aria-pressed',String(focused));
+    $('watch').querySelector('span').textContent = focused ? copy.all : copy.watch;
+    $('mode').hidden = !focused;
+    if (focused) {
+      $('show-all').textContent = copy.all+' ×';
+      const role = recap.points[focusPosition()].role;
+      $('position').textContent = copy.mode+' · '+(focusPosition()+1)+' / '+highlights.length+' · '+copy.labels[role];
+    }
+    Array.from($('trail').children).forEach((b,i) => b.setAttribute('aria-current', String(highlights[i]===cur)));
+  }
+  function move(offset) {
+    const i = advanceTo(offset);
+    if (i != null) go(i, false, focused);
+  }
+
+  function stop() {
+    clearTimeout(timer);
+    timer = null;
+    paintPlay();
+  }
+  function paintPlay() {
+    $('play').querySelector('span').textContent = timer ? L.pause : atEnd() ? L.replay : L.play;
+    $('play').querySelector('use').setAttribute('href', timer ? '#i-pause' : '#i-play');
+  }
+  function schedule() {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      go(advanceTo(1), true);
+      if (atEnd()) stop();
+      else schedule();
+    }, 3600 / speed);
+    paintPlay();
+  }
+  function toggle() {
+    if (timer) return stop();
+    if (atEnd()) go(focused ? highlights[0] : 0, false, focused);
+    schedule();
+  }
+  function go(i, playing = false, keepMode = playing) {
+    if (!Number.isInteger(i) || i < 0 || i > last) return;
+    if (!keepMode) focused = false;
+    if (!playing) stop();
+    cur = i;
+    render();
+    try {
+      history.replaceState(null, '', '#step=' + steps[cur].step);
+    } catch (error) {
+      // Some local-file viewers disallow history changes. Playback remains local.
+      if (error.name !== 'SecurityError') throw error;
+    }
+  }
+  function jump(i) {
+    go(i);
+    if ($('player').getBoundingClientRect().top < 0) $('player').scrollIntoView();
+  }
+  function wireJump(id, indices, label, explanation) {
+    if (!indices.length) return;
+    const b = $(id);
+    b.hidden = false;
+    b.textContent = label + (id === 'expensive' ? '' : ' · ' + indices.length);
+    b.title = explanation;
+    b.setAttribute('aria-label', explanation + ' · ' + indices.length);
+    b.onclick = () => jump(indices.find(i => i > cur) ?? indices[0]);
+  }
+  wireJump('fails', failures, L.fails, L.nextFail);
+  wireJump('changes', edits, L.changes, L.nextEdit);
+  if (steps.length && steps.every(s => Number.isFinite(s.cost_usd))) {
+    const max = Math.max(...steps.map(s => s.cost_usd));
+    if (max > 0) wireJump('expensive', [steps.findIndex(s => s.cost_usd === max)], L.peak, L.maxCost);
+  }
+  if (tests.length) {
+    const [n, code] = tests[tests.length - 1];
+    const test = $('test'), value = test.querySelector('strong');
+    value.textContent = stepName({step:n}) + ' · ' + marker(code);
+    value.style.color = statusColor(code);
+    test.hidden = false;
+    test.onclick = () => jump(steps.findIndex(s => s.step === n));
+  }
+  if (!phases.length) {
+    document.querySelector('aside').hidden = true;
+    document.querySelector('.workspace').style.gridTemplateColumns = 'minmax(0,1fr)';
+  }
+  document.querySelectorAll('[data-phase]').forEach(b => {
+    b.onclick = () => jump(steps.findIndex(s => s.step === phases[b.dataset.phase].steps[0]));
+  });
+
+  // Each column is a call. Segment heights share one token scale, including output.
+  const svg = $('chart'), hint = $('hint'), W = 1080, H = 112;
+  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.setAttribute('aria-label', zh ? '按调用顺序显示输入和输出的 token 数量' : 'Input and output tokens by call');
+  const width = W / Math.max(steps.length, 1);
+  function shape(parent, tag, props) {
+    const child = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k,v] of Object.entries(props)) child.setAttribute(k,v);
+    parent.append(child);
+    return child;
+  }
+  for (const y of [18,48,78,108]) shape(svg,'path',{d:'M0 '+y+' H1080',stroke:'#41465f','stroke-dasharray':'3 5'});
+  const columns = steps.map((s,i) => {
+    const x = (i + .5) * width, w = Math.min(48, width * .74);
+    const g = shape(svg,'g',{});
+    let y = H - 4;
+    const data = {cache:s.cached,write:wrOf(s),fresh:s.fresh - wrOf(s),out:s.output};
+    for (const [k] of series) {
+      const h = Math.max(data[k], 0) / peak * (H - 24);
+      if (!h) continue;
+      y -= h;
+      shape(g,'rect',{x:x-w/2, y, width:w, height:h, rx:Math.min(h/3,2),fill:'var(--'+k+')'});
+    }
+    if (failures.includes(i)) {
+      const badge = shape(svg,'g',{'data-x':x,'data-y':y-10});
+      shape(badge,'circle',{r:6,fill:'#ff998e'});
+      shape(badge,'path',{d:'M-2-2L2 2m0-4L-2 2',stroke:'#151c30','stroke-width':1.6});
+    }
+    if (i && s.turn !== steps[i-1].turn)
+      shape(svg,'path',{d:'M'+(i*width)+' 0v112',stroke:'#aaaec9','stroke-dasharray':'3 4'});
+    return g;
+  });
+  new ResizeObserver(() => {
+    if (!svg.clientWidth || !svg.clientHeight) return;
+    const sx = W / svg.clientWidth, sy = H / svg.clientHeight;
+    for (const g of svg.querySelectorAll('[data-x]')) {
+      g.setAttribute('transform', 'translate('+g.dataset.x+' '+g.dataset.y+') scale('+sx+' '+sy+')');
+    }
+  }).observe(svg);
+  const hit = e => Math.min(last, Math.max(0, Math.floor(steps.length *
+    (e.clientX - svg.getBoundingClientRect().left) / svg.clientWidth)));
+  svg.onpointermove = e => {
+    if (!steps.length || e.pointerType === 'touch') return;
+    const i = hit(e), s = steps[i];
+    hint.textContent = labelOf(s) + '\n' + T.input + ' ' + fmt(s.input) + ' · ' + T.output + ' ' + fmt(s.output);
+    hint.hidden = false;
+    const edge = hint.offsetWidth/2;
+    hint.style.left = Math.min(svg.clientWidth-edge, Math.max(edge, (i+.5)*svg.clientWidth/steps.length))+'px';
+  };
+  svg.onpointerleave = () => hint.hidden = true;
+  svg.onclick = e => { hint.hidden = true; go(hit(e)); };
+  seek.max = Math.max(1, steps.length);
+  seek.oninput = () => go(Number(seek.value) - 1);
+
+  function render() {
+    const s = steps[cur], n = notes[s.step] || {}, k = phaseOf(s.step);
+    const pct = last ? cur / last * 100 : 100;
+    seek.style.setProperty('--pct', pct + '%');
+    seek.value = cur + 1;
+    seek.setAttribute('aria-valuetext', labelOf(s));
+    paintRecap();
+    $('prev').disabled = focused ? focusPosition() === 0 : !cur;
+    $('next').disabled = atEnd();
+    paintPlay();
+    $('counter').textContent = pad(cur + 1) + ' / ' + pad(steps.length);
+    columns.forEach((g,i) => {
+      g.style.opacity = focused && !highlights.includes(i) ? .22 : i === cur ? 1 : i < cur ? .86 : .7;
+      if (i===cur) g.setAttribute('stroke', '#ffffffcf');
+      else g.removeAttribute('stroke');
+    });
+    const inferred = phases[k]?.inferred ? (zh ? ' · 推测' : ' · Inferred') : '';
+    $('stage-name').textContent = k < 0 ? T.turn(s.turn) : T.phase(k+1, phases[k].title) + inferred;
+    $('elapsed').textContent = '+' + s.t + ' ' + T.sec;
+    const activePhase = document.querySelector('[data-phase="'+k+'"]');
+    document.querySelectorAll('[data-phase]').forEach(b => b.setAttribute('aria-current',String(b===activePhase)));
+    if (activePhase) {
+      const rail = activePhase.parentElement;
+      if (rail.scrollWidth > rail.clientWidth) rail.scrollLeft += activePhase.getBoundingClientRect().left -
+        rail.getBoundingClientRect().left - (rail.clientWidth - activePhase.offsetWidth) / 2;
+    }
+    const expanded = box.querySelector('details')?.open;
+    box.replaceChildren();
+    const title = (n.title ? pad(s.step) + '　' : '') + titleOf(s);
+    if (activePhase) box.append(el('div',{class:'mobile-phase',text:activePhase.querySelector('.b').textContent}));
+    box.append(el('h3',{text:title}));
+    if (n.body) box.append(el('p', {class:'annot',text:n.body}));
+    const turn = (d.turns || []).find(t => t.first_step === s.step);
+    if (turn?.prompt) box.append(el('div',{class:'say you'},el('small',{text:T.you(turn.turn)}),turn.prompt));
+    for (const c of s.calls) {
+      for (const m of c.commands) {
+        const kinds = (m.types || []).map(t => T.kinds[t] || t).join(' · ') || T.kinds.unknown;
+        const card = el('div', {class:'call'}, el('div', {class:'call-h'},
+          el('span', {class:'k',text:kinds}),
+          el('span', {text:m.seconds == null ? '' : m.seconds + ' ' + T.sec}),
+          el('span', {class:'st',style:'color:'+statusColor(m.exit_code),text:marker(m.exit_code)})),
+          el('pre', {text:m.cmd}));
+        if (m.output) card.append(el('pre',{class:'out',text:m.output}));
+        else if (m.output === null) card.append(el('div',{class:'hidden-out',text:T.hidden(fmt(m.output_chars))}));
+        box.append(card);
+      }
+      for (const o of c.other || []) box.append(el('div', {class:'think',text:T.other(o.type)}));
+      for (const e of c.edits) {
+        const diff = el('pre',{class:'diff'});
+        for (const line of e.diff.split('\n')) diff.append(el('span',{
+          class:line.startsWith('+')?'plus':line.startsWith('-')?'minus':'',text:line}));
+        box.append(el('div',{class:'call'},el('div',{class:'call-h'},
+          el('span',{class:'k',text:T.edit}),el('span',{text:e.path}),
+          el('span',{class:'st',text:'+'+e.added+' −'+e.removed})),diff));
+      }
+    }
+    for (const m of s.messages) box.append(el('div', {class:'say'}, el('small',{text:T.says}),m));
+    const meta = [L.metrics, T.input+' '+fmt(s.input), T.output+' '+fmt(s.output)];
+    if (s.cost_usd != null) meta.push('≈ '+usd(s.cost_usd));
+    const usage = el('details',{},el('summary',{text:meta.join(' · ')}));
+    usage.open = Boolean(expanded);
+    box.append(usage);
+    const e = s.cache_event;
+    if (e && Object.hasOwn(T.ev, e.type)) {
+      const [name, why] = T.ev[e.type];
+      const ev = el('div', {class: 'event'}, el('b', {text: `⚠ ${name}`}), el('div', {text: why}));
+      if (e.reported_reason) ev.append(el('div', {text: T.reported(e.reported_reason)}));
+      if (e.type !== 'cold_start') {
+        const items = T.evidence(e);
+        if (e.extra_cost_usd != null) items.push(T.extra(usd(e.extra_cost_usd)));
+        ev.append(el('ul', {}, ...items.map(t => el('li', {text: t}))));
+      }
+      usage.append(ev);
+    }
+    usage.append(el('div', {class: 'tok'},
+      el('div', {class: 'stack'}, el('div', {style: `width:${s.cached / (s.input || 1) * 100}%;background:var(--cache)`}),
+        el('div', {style: `width:${wrOf(s) / (s.input || 1) * 100}%;background:var(--write)`}),
+        el('div', {style: `width:${(s.fresh - wrOf(s)) / (s.input || 1) * 100}%;background:var(--fresh)`})),
+      el('div', {class: 'row'}, el('span', {text: `${T.cache} ${fmt(s.cached)}`}),
+        ...(wrOf(s) ? [el('span', {text: `${T.write} ${fmt(wrOf(s))}`})] : []),
+        el('span', {text: `${T.fresh} ${fmt(s.fresh - wrOf(s))}`}),
+        ...(s.window_pct != null ? [el('span', {text: `${T.window} ${s.window_pct}%`})] : []))));
+    if (s.reasoning_blocks) usage.append(el('div', {class: 'think', text: T.reasoning(s.reasoning_blocks, fmt(s.reasoning))}));
+  }
+  $('prev').onclick = () => move(-1);
+  $('next').onclick = () => move(1);
+  $('play').onclick = toggle;
+  $('speed').onclick = () => {
+    speed = speed === 1 ? 2 : speed === 2 ? .5 : 1;
+    $('speed').textContent = speed + '×';
+    if (timer) schedule();
+  };
+  document.addEventListener('keydown', e => {
+    if (last < 1 || e.metaKey || e.ctrlKey || e.altKey || $('export').open ||
+        e.target.closest('input,textarea,select,[contenteditable]')) return;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      move(e.key === 'ArrowRight' ? 1 : -1);
+    } else if (e.code === 'Space' && !e.target.closest('button,a,summary')) {
+      e.preventDefault();
+      if (!e.repeat) toggle();
+    } else if (e.key === 'Escape') stop();
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
+  document.addEventListener('click', e => {
+    if (timer && !e.target.closest('#play,#speed,#theme,#watch')) stop();
+  });
+  function restore() {
+    const m = location.hash.match(/^#step=(\d+)$/);
+    if (!m) return;
+    const i = steps.findIndex(s => s.step === Number(m[1]));
+    if (i >= 0) {
+      focused = false;
+      stop();
+      cur = i;
+      render();
+      $('player').scrollIntoView();
+    }
+  }
+  if (steps.length) {
+    render();
+    restore();
+    window.addEventListener('hashchange',restore);
+  } else {
+    document.querySelector('.deck').hidden = true;
+    box.textContent = L.empty;
+  }
+  if (last < 1) $('play').disabled = seek.disabled = $('speed').disabled = true;
+
+  // A fresh canvas takes only aggregate numbers and fixed labels. Never capture the page.
+  function exportStats() {
+    stop();
+    const canvas = document.querySelector('#export canvas'), ctx = canvas.getContext('2d');
+    const fill = (color, x, y, w, h) => { ctx.fillStyle = color; ctx.fillRect(x,y,w,h); };
+    const text = (label, x, y, size, color, weight = 500) => {
+      ctx.font = weight+' '+size+'px system-ui,sans-serif';
+      ctx.fillStyle = color;
+      ctx.fillText(label,x,y);
+    };
+    fill('#171b30',0,0,1200,630);
+    text('LoopScope',64,82,36,'#ffffff',750);
+    text(L.card + (run.synthetic === true ? '  /  '+L.demo : ''),305,79,25,'#cbd0f9');
+    const cells = [[L.total,steps.length],[d.active_s == null ? T.duration : L.time,Number.isFinite(secs)?Math.round(secs)+' '+T.sec:'—'],
+      [L.err,steps.reduce((n,s)=>n+s.calls.reduce((sum,c)=>sum+c.commands.filter(fail).length,0),0)],
+      [L.edits,new Set(steps.flatMap(s=>s.calls.flatMap(c=>c.edits.map(e=>e.path)))).size]];
+    cells.forEach(([label,v],i)=>{
+      text(label,64+i*270,175,24,'#b8bfdf');
+      text(String(v),64+i*270,238,46,'white',650);
+    });
+    const bw=1072/Math.max(1,steps.length);
+    for (const y of [325,415,505]) fill('#353951',64,y,1072,1);
+    steps.forEach((s,i)=>{
+      const x=64+(i+.09)*bw, input=205*s.input/peak, out=205*s.output/peak;
+      fill('#979bff',x,505-input,bw*.82,input);
+      fill('#77e3d1',x,505-input-out,bw*.82,out);
+    });
+    fill('#979bff',64,565,16,16);
+    text(T.input+' tokens',92,581,22,'#dde0ff');
+    fill('#77e3d1',320,565,16,16);
+    text((zh?'输出':'Output')+' tokens',348,581,22,'#dde0ff');
+    $('download').href = canvas.toDataURL('image/png');
+    $('export').showModal();
+  }
+  $('share').onclick = exportStats;
+  $('close').onclick = () => $('export').close();
+})();
+</script>
+</body>
+</html>

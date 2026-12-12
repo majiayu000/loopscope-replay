@@ -1,0 +1,116 @@
+{
+  "lang": "en",
+  "date": "2026-01-05",
+  "title": "The case of the missing newline",
+  "headline": "A CSV import passed the row count check but silently changed a delivery note. A second assertion caught the bug.",
+  "summary": {
+    "task": "Import a multiline order without changing the delivery note.",
+    "result": "The importer now reads the original text as a stream. All 12 simulated tests passed.",
+    "highlight": "Check the contents of a record as well as the number of rows. Both matter when importing customer data."
+  },
+  "phases": [
+    {
+      "title": "Reproduce the bug",
+      "body": "A multiline delivery note turns one order into two.",
+      "steps": [
+        1,
+        4
+      ]
+    },
+    {
+      "title": "Try a first fix",
+      "body": "The row count passes. The note loses its line break.",
+      "steps": [
+        5,
+        7
+      ]
+    },
+    {
+      "title": "Check the note",
+      "body": "A new assertion reveals the missing newline.",
+      "steps": [
+        8,
+        10
+      ]
+    },
+    {
+      "title": "Fix and verify",
+      "body": "Keep the original line endings and rerun the suite.",
+      "steps": [
+        11,
+        14
+      ]
+    }
+  ],
+  "uncertain": [
+    "The example does not cover other encodings or large production files."
+  ],
+  "after": [
+    {
+      "heading": "Estimated cost by category",
+      "widget": "costs",
+      "paragraphs": [
+        "All commands, results, timings and token counts are fictional. This example is for exploring the player."
+      ]
+    }
+  ],
+  "steps": {
+    "1": {
+      "title": "Read the failing order",
+      "body": "One quoted field spans two lines. The customer placed just one order."
+    },
+    "2": {
+      "title": "Inspect the importer",
+      "body": "The importer splits the text into lines before it reads the fields. A newline inside quotes becomes a new record."
+    },
+    "3": {
+      "title": "Reproduce the split",
+      "body": "Add a test that counts how many orders the importer returns."
+    },
+    "4": {
+      "title": "One order becomes two",
+      "body": "The new test expects one row and gets two. That gives us a way to reproduce the bug."
+    },
+    "5": {
+      "title": "Switch to the CSV reader",
+      "body": "The standard library understands quoted fields. It still receives the input one line at a time."
+    },
+    "6": {
+      "title": "The row count passes",
+      "body": "The importer now returns one order. The test has yet to check the delivery instructions."
+    },
+    "7": {
+      "title": "Read the imported note",
+      "body": "The two sentences run together. The row count is right, but the newline has disappeared."
+    },
+    "8": {
+      "title": "Check the text, too",
+      "body": "Compare the imported note with the original text, including the newline."
+    },
+    "9": {
+      "title": "The missing newline",
+      "body": "The row count still passes. The second assertion catches a missing line break between the two sentences."
+    },
+    "10": {
+      "title": "Isolate the cause",
+      "body": "By default, splitlines() drops each line ending before the CSV reader sees it."
+    },
+    "11": {
+      "title": "Preserve line breaks",
+      "body": "Pass the original text to the CSV reader as a stream. It can now distinguish a line break inside quotes from the end of a record."
+    },
+    "12": {
+      "title": "Both checks pass",
+      "body": "The same test now checks the row count and the exact text of the delivery note. Both assertions pass."
+    },
+    "13": {
+      "title": "Run the full suite",
+      "body": "All 12 tests in the example suite pass."
+    },
+    "14": {
+      "title": "Report what was verified",
+      "body": "The final message lists the tested behavior and makes clear which files remain untested."
+    }
+  },
+  "footer": "LoopScope · Synthetic demo"
+}

@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""Check an article against its run before publishing.
+
+Usage: python3 check.py RUN.json ARTICLE.json
+
+1. Every number in the article must appear in run.json (as a field or inside logged
+   text) or in article["external"] with a source, allowing for the rounding shown.
+   Small counts (<= 20) and numbers inside `code` spans are exempt.
+2. No local paths, emails or secret-looking strings, in the article or in run.json.
+3. Every step note refers to a step that exists (missing notes are only reported).
+4. A headline, a plain summary (task, result) and 2-6 ordered stages exist, without jargon.
+5. Text budgets (warnings only): short headline, summary, stage and step titles; at most 5 uncertain items.
+Exits non-zero and lists each problem with its location.
+"""
+import json
+import re
+import sys
+from pathlib import Path
+
+from privacy import require_clean
+
+NUMBER = re.compile(r"(?<![\w.])\$?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(?![\w.]*\.\d)")
+JARGON = re.compile(r"(?i)\b(tokens?|cache[ds]?|caching|reasoning|prefix|rollout|run\.json)\b|缓存|推理|前缀|上下文窗口")
+
+
+def numbers_in(value, found):
+    if isinstance(value, bool) or value is None:
+        return
+    if isinstance(value, (int, float)):
+        found.add(float(value))
+    elif isinstance(value, str):
+        for m in NUMBER.finditer(value):
+            found.add(float(m.group(1).replace(",", "") + ("." + m.group(2) if m.group(2) else "")))
+    elif isinstance(value, dict):
+        for v in value.values():
+            numbers_in(v, found)
+    elif isinstance(value, list):
+        for v in value:
+            numbers_in(v, found)
+
+
+def texts(article):
+    """(location, text) pairs for everything a reader sees."""
+    for key in ("title", "description", "lede", "player_title", "footer"):
+        if article.get(key):
+            yield key, article[key]
+    for part in ("before", "after"):
+        for i, sec in enumerate(article.get(part, [])):
+            if sec.get("heading"):
+                yield f"{part}[{i}].heading", sec["heading"]
+            for j, p in enumerate(sec.get("paragraphs", [])):
+                yield f"{part}[{i}].paragraphs[{j}]", p
+    if article.get("headline"):
+        yield "headline", article["headline"]
+    for i, u in enumerate(article.get("uncertain") or []):
+        yield f"uncertain[{i}]", u
+    for key, text in (article.get("summary") or {}).items():
+        yield f"summary.{key}", text
+    for i, ph in enumerate(article.get("phases", [])):
+        yield f"phases[{i}].title", ph.get("title", "")
+        yield f"phases[{i}].body", ph.get("body", "")
+    for step, note in article.get("steps", {}).items():
+        yield f"steps.{step}.title", note.get("title", "")
+        yield f"steps.{step}.body", note.get("body", "")
+    for label, text in article.get("labels", {}).items():
+        yield f"labels.{label}", text
+
+
+def supported(x, decimals, allowed):
+    tol = 0.5 * 10 ** -decimals
+    for v in allowed:
+        # Same value at the shown precision, or a fraction (< 1) written as a percentage or cents.
+        if abs(v - x) <= tol + 1e-9 or (0 < v < 1 and abs(v * 100 - x) <= tol + 1e-9):
+            return True
+    return False
+
+
+def main():
+    run = json.loads(Path(sys.argv[1]).read_text())
+    article = json.loads(Path(sys.argv[2]).read_text())
+    require_clean(run, "run.json")
+    require_clean(article, "article.json")
+    allowed = set()
+    numbers_in(run, allowed)
+    numbers_in(article.get("date", ""), allowed)
+    problems = []
+    # Facts from outside the log (a PR number, a later re-run) must name their source.
+    for i, fact in enumerate(article.get("external", [])):
+        if not fact.get("source"):
+            problems.append(f"external[{i}]: {fact.get('value')!r} has no source")
+        else:
+            numbers_in(fact.get("value"), allowed)
+    for where, text in texts(article):
+        for m in re.finditer(r"\$\d+\.\d{4,}", text):
+            problems.append(f"{where}: {m.group(0)!r} is too precise; round money to two or three significant digits")
+        for m in NUMBER.finditer(re.sub(r"`[^`]*`", "", text)):
+            whole, frac = m.group(1).replace(",", ""), m.group(2)
+            x = float(whole + ("." + frac if frac else ""))
+            if not frac and x <= 20:
+                continue
+            if not supported(x, len(frac or ""), allowed):
+                start = max(0, m.start() - 20)
+                problems.append(f"{where}: {m.group(0)!r} not found in run.json (…{text[start:m.end() + 20]}…)")
+    steps = {str(s["step"]) for s in run["steps"]}
+    for step in article.get("steps", {}):
+        if step not in steps:
+            problems.append(f"steps.{step}: no such step in run.json")
+    # The story must come first and be readable without knowing how agents bill or cache.
+    if not article.get("headline"):
+        problems.append("headline: missing; one sentence on what happened and how it ended")
+    summary = article.get("summary") or {}
+    for key in ("task", "result"):
+        if not summary.get(key):
+            problems.append(f"summary.{key}: missing; say in one plain sentence what the agent was asked to do and what came of it")
+    phases = article.get("phases", [])
+    if not 2 <= len(phases) <= 6:
+        problems.append(f"phases: {len(phases)} given; group the steps into 2 to 6 stages")
+    last = 0
+    for i, ph in enumerate(phases):
+        rng = ph.get("steps")
+        if not (isinstance(rng, list) and len(rng) == 2 and all(isinstance(x, int) for x in rng)):
+            problems.append(f"phases[{i}].steps: must be [first, last] step numbers")
+            continue
+        a, b = rng
+        if not (str(a) in steps and str(b) in steps and a <= b):
+            problems.append(f"phases[{i}].steps: {rng} is not a valid step range")
+        elif a <= last:
+            problems.append(f"phases[{i}].steps: {rng} overlaps or goes back before the previous stage")
+        last = max(last, b)
+    for where, text in [("headline", article.get("headline", ""))] + [(f"summary.{k}", v) for k, v in summary.items()] + \
+            [(f"phases[{i}].{k}", ph.get(k, "")) for i, ph in enumerate(phases) for k in ("title", "body")]:
+        hit = JARGON.search(text)
+        if hit:
+            problems.append(f"{where}: {hit.group(0)!r} is jargon; keep the story plain and leave tokens, caching and reasoning to the appendix")
+    # Text budget for a 30-second read: warnings, not failures.
+    zh = article.get("lang", "zh-CN").startswith("zh")
+    unit = 1 if zh else 2.5            # Latin text needs about 2.5x the characters
+    budget = [("headline", [article.get("headline", "")], 60), ("summary", list(summary.values()), 90),
+              ("phases[].title", [ph.get("title", "") for ph in phases], 14),
+              ("phases[].body", [ph.get("body", "") for ph in phases], 70),
+              ("steps[].title", [n.get("title", "") for n in article.get("steps", {}).values()], 20),
+              ("uncertain[]", article.get("uncertain") or [], 70)]
+    warnings = [f"{name}: {len(t)} chars, over {int(limit * unit)}; trim or move detail down the page: {t[:24]!r}…"
+                for name, texts_, limit in budget for t in texts_ if len(t) > limit * unit]
+    if len(article.get("uncertain") or []) > 5:
+        warnings.append(f"uncertain: {len(article['uncertain'])} items; keep the 5 that change a conclusion")
+    for i, ph in enumerate(phases):
+        if "inferred" in ph and not isinstance(ph["inferred"], bool):
+            problems.append(f"phases[{i}].inferred: must be true or false")
+    for w in warnings:
+        print(f"warning: {w}")
+    missing = sorted(steps - set(article.get("steps", {})), key=int)
+    if missing:
+        print(f"note: steps without an annotation (shown without one): {', '.join(missing)}")
+    if problems:
+        print("\n".join(problems))
+        sys.exit(1)
+    print("ok: article checks passed and no configured privacy patterns matched")
+
+
+if __name__ == "__main__":
+    main()

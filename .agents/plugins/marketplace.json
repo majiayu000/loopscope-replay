@@ -1,0 +1,20 @@
+{
+  "name": "loopscope",
+  "interface": {
+    "displayName": "loopscope"
+  },
+  "plugins": [
+    {
+      "name": "loopscope",
+      "source": {
+        "source": "local",
+        "path": "./plugins/loopscope"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

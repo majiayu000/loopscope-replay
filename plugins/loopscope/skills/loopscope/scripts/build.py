@@ -1,0 +1,206 @@
+#!/usr/bin/env python3
+"""Render run.json + article.json into one self-contained HTML page.
+
+Usage: python3 build.py RUN.json ARTICLE.json -o index.html
+"""
+import argparse
+import html
+import json
+import re
+from pathlib import Path
+
+ASSET = Path(__file__).resolve().parent.parent / "assets" / "player.html"
+WIDGETS = {"context": '<div class="bars" id="context-bars"></div>', "costs": '<table id="cost-table"></table>'}
+
+
+def inline(text):
+    """Escape HTML, then turn `code` spans into <code>."""
+    return re.sub(r"`([^`]+)`", r"<code>\1</code>", html.escape(text, quote=False))
+
+
+def sections(items):
+    out = []
+    for sec in items:
+        if sec.get("heading"):
+            out.append(f"<h2>{inline(sec['heading'])}</h2>")
+        out += [f"<p>{inline(p)}</p>" for p in sec.get("paragraphs", [])]
+        if sec.get("widget"):
+            out.append(WIDGETS[sec["widget"]])
+    return "\n".join(out)
+
+
+def story(art, zh):
+    sm = art.get("summary") or {}
+    labels = [("task", "这次的任务" if zh else "The task"), ("result", "结果" if zh else "Result"),
+              ("highlight", "值得一提" if zh else "Worth knowing")]
+    rows = [f'<div class="row"><b>{name}</b><span>{inline(sm[key])}</span></div>' for key, name in labels if sm.get(key)]
+    return f'<div class="story">{"".join(rows)}</div>' if rows else ""
+
+
+def phase_facts(run, a, b):
+    """Evidence for a stage, computed from the log rather than written by the agent."""
+    cmds = [m for s in run["steps"] if a <= s["step"] <= b for c in s["calls"] for m in c["commands"]]
+    edits = {e["path"] for s in run["steps"] if a <= s["step"] <= b for c in s["calls"] for e in c["edits"]}
+    failed = [m for m in cmds if m["exit_code"] not in (0, None)]
+    tests = [m for m in cmds if TEST_CMD.match(m["cmd"])]
+    return {"commands": len(cmds), "edits": len(edits), "failed": len(failed), "tests": len(tests),
+            "last_failed": bool(cmds) and cmds[-1]["exit_code"] not in (0, None),
+            "unknown": sum(m["exit_code"] is None for m in cmds)}
+
+
+# Commands that run a test suite, not ones that merely mention a tests/ directory.
+# Exclude chained commands whose final exit code may mask the test result.
+TEST_CMD = re.compile(
+    r"^\s*(?:cd\s+[^;&|\n]+?\s*&&\s*)?(?:[A-Za-z_]\w*=\S+\s+)*(?:[\w./-]+/)?"
+    r"(?:cargo (?:test|nextest)|pytest|python3? -m (?:pytest|unittest)|go test|"
+    r"(?:npm|pnpm|yarn|bun)(?: run)? test|vitest|jest|playwright test|make test|mvn test|gradle test|rspec|phpunit)"
+    r"(?=\s|$)[^;&|\n]*\s*$"
+)
+
+
+def test_recap(run):
+    """Link observed steps only. Identical command text does not imply identical coverage."""
+    tests, edits = [], []
+    for step in run["steps"]:
+        number = step["step"]
+        if any(call["edits"] for call in step["calls"]):
+            edits.append(number)
+        for call in step["calls"]:
+            for m in call["commands"]:
+                if TEST_CMD.match(m["cmd"]):
+                    tests.append((number, m["cmd"].strip(), m["exit_code"]))
+
+    # A step may contain parallel commands. Only use distinct, strictly later
+    # steps for a recheck, never the order of calls within one model response.
+    def evidence(test, role):
+        return {"step": test[0], "role": role, "code": test[2]}
+
+    failed = next((t for t in reversed(tests) if t[2] not in (None, 0)), None)
+    points = []
+    if failed:
+        earlier = next((t for t in reversed(tests) if t[0] < failed[0] and t[1] == failed[1]), None)
+        if earlier and earlier[2] == 0:
+            points.append(evidence(earlier, "earlier"))
+        points.append(evidence(failed, "failed"))
+    if edits and (not failed or edits[-1] > failed[0]):
+        points.append({"step": edits[-1], "role": "edit"})
+    if not points:
+        return None
+
+    # Only cite tests after the last observed edit or failure. An earlier
+    # green result says nothing about a newer version of the files.
+    later = [t for t in tests if t[0] > points[-1]["step"]]
+    if not later:
+        state = "unverified" if points[-1]["role"] == "edit" else "failed"
+    else:
+        result, role = later[-1], "test"
+        if failed:
+            repeat = next((t for t in reversed(later) if t[1] == failed[1]), None)
+            result, role = (repeat, "repeat") if repeat else (result, "different")
+        points.append(evidence(result, role))
+        state = "unknown" if result[2] is None else role
+    return {"points": points, "state": state}
+
+
+def flow(art, run, zh):
+    phases = art.get("phases", [])
+    if not phases:
+        return ""
+    cards = []
+    facts = [phase_facts(run, *ph["steps"]) for ph in phases]
+    last_active = max((i for i, f in enumerate(facts) if f["commands"]), default=-1)
+    for i, (ph, f) in enumerate(zip(phases, facts)):
+        a, b = ph["steps"]
+        state = ("failed" if i == last_active and f["last_failed"] else
+                 "retried" if f["failed"] else "unknown" if f["unknown"] else "ok")
+        chips = []
+        if f["failed"]:
+            chips.append(f'{f["failed"]} 条命令失败' if zh else f'{f["failed"]} failed')
+        if f["unknown"]:
+            chips.append("缺少结果" if zh else "No result")
+        if f["edits"]:
+            chips.append(f'{f["edits"]} 个文件' if zh else ("1 file edited" if f["edits"] == 1 else f'{f["edits"]} files edited'))
+        if f["tests"]:
+            chips.append(f'{f["tests"]} 次测试' if zh else ("1 test run" if f["tests"] == 1 else f'{f["tests"]} test runs'))
+        if ph.get("inferred"):
+            chips.append("推测" if zh else "Inferred")
+        span = f"{a:02}–{b:02}" if a != b else f"{a:02}"
+        cards.append(f'<button class="dot {state}" type="button" data-phase="{i}">'
+                     f'<span class="n">{i + 1:02}</span><strong>{inline(ph["title"])}</strong>'
+                     f'<small>{span}</small><span class="b">{inline(ph.get("body", ""))}</span>'
+                     f'<span class="ev">{" · ".join(chips)}</span></button>')
+    return '<div class="flow">' + "".join(cards) + '</div>'
+
+
+def uncertain(art, zh):
+    items = art.get("uncertain") or []
+    if not items:
+        return ""
+    head = "仍不确定" if zh else "Still uncertain"
+    return f'<div class="uncertain"><b>{head}</b><ul>{"".join(f"<li>{inline(u)}</li>" for u in items)}</ul></div>'
+
+
+def script_json(value):
+    # JSON inside <script> must not be able to close the tag.
+    return json.dumps(value, ensure_ascii=False).replace("<", "\\u003c")
+
+
+def main():
+    from privacy import require_clean
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("run")
+    ap.add_argument("article")
+    ap.add_argument("-o", "--out", required=True)
+    args = ap.parse_args()
+    run = json.loads(Path(args.run).read_text())
+    art = json.loads(Path(args.article).read_text())
+    require_clean(run, "run.json")
+    require_clean(art, "article.json")
+    zh = art.get("lang", "zh-CN").startswith("zh")
+    head = [f"<title>{html.escape(art['title'])}</title>",
+            f'<meta name="date" content="{html.escape(art["date"])}">',
+            f'<meta name="description" content="{html.escape(art.get("description", ""))}">']
+    if art.get("tags"):
+        head.append(f'<meta name="tags" content="{html.escape(", ".join(art["tags"]))}">')
+    if art.get("draft", True):
+        head.append('<meta name="draft" content="true">')
+    page = ASSET.read_text()
+    slots = {
+        "__LANG__": html.escape(art.get("lang", "zh-CN")),
+        "__HEAD__": "\n".join(head),
+        "__DATE__": html.escape(art["date"]),
+        "__AGENT__": html.escape(run["agent"]),
+        "__DEMO__": ('<span class="demo">' + ("模拟演示" if zh else "Synthetic demo") + '</span>'
+                     if run.get("synthetic") is True else ""),
+        "__TITLE__": inline(art["title"]),
+        "__LEDE__": inline(art.get("headline") or art.get("lede", "")),
+        "__STORY__": story(art, zh),
+        "__FLOW__": flow(art, run, zh),
+        "__APPENDIX__": "用量与费用" if zh else "Usage and cost",
+        "__UNCERTAIN__": uncertain(art, zh),
+        "__BEFORE__": sections(art.get("before", [])),
+        "__PLAYER_TITLE__": html.escape(art.get("player_title", "")),
+        "__AFTER__": sections(art.get("after", [])),
+        "__FOOTER__": inline(art.get("footer", "")),
+        "__RUN_JSON__": script_json(run),
+        "__ARTICLE_JSON__": script_json({k: art.get(k, default) for k, default in
+                                         (("steps", {}), ("labels", {}), ("phases", []))}),
+        "__RECAP__": script_json(test_recap(run)),
+        "__TESTS__": script_json([[s["step"], cmd["exit_code"]] for s in run["steps"]
+                                  for call in s["calls"] for cmd in call["commands"]
+                                  if TEST_CMD.match(cmd["cmd"])]),
+    }
+    # Substitute the template once. Log text can contain literal __NAME__ tokens.
+    pattern = re.compile(r"__[A-Z_]+__")
+    leftover = set(pattern.findall(page)) - slots.keys()
+    if leftover:
+        raise SystemExit(f"unreplaced placeholders: {sorted(set(leftover))}")
+    page = pattern.sub(lambda m: slots[m[0]], page)
+    Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+    Path(args.out).write_text(page)
+    print(args.out)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,29 @@
+{
+  "name": "loopscope",
+  "owner": {
+    "name": "majiayu000",
+    "url": "https://github.com/majiayu000"
+  },
+  "metadata": {
+    "description": "loopscope: explain what a coding agent did, step by step"
+  },
+  "plugins": [
+    {
+      "name": "loopscope",
+      "source": "./plugins/loopscope",
+      "description": "Turn one Codex or Claude Code session log into a one-file HTML replay that explains what the agent did: a plain-language story, a stage track with evidence from the log, every step, and where the time and money went.",
+      "version": "0.1.0",
+      "category": "productivity",
+      "keywords": [
+        "session-replay",
+        "explain",
+        "agent-log",
+        "codex",
+        "claude-code",
+        "cost",
+        "cache",
+        "transcript"
+      ]
+    }
+  ]
+}
