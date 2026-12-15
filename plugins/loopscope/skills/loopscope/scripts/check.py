@@ -76,8 +76,8 @@ def supported(x, decimals, allowed):
 
 
 def main():
-    run = json.loads(Path(sys.argv[1]).read_text())
-    article = json.loads(Path(sys.argv[2]).read_text())
+    run = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8-sig"))
+    article = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8-sig"))
     require_clean(run, "run.json")
     require_clean(article, "article.json")
     allowed = set()

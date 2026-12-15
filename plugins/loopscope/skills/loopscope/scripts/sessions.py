@@ -12,6 +12,7 @@ Automated runs (codex exec, claude -p / SDK, subagents) are hidden unless --all.
 import argparse
 import json
 import os
+import sys
 import time
 from pathlib import Path
 
@@ -143,7 +144,8 @@ def main():
         if len(rows) >= a.limit:
             break
     if a.json:
-        print(json.dumps(rows, ensure_ascii=False, indent=1))
+        # The JSON interface is UTF-8 even when stdout inherits an ASCII locale.
+        sys.stdout.buffer.write((json.dumps(rows, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
         return
     for i, r in enumerate(rows, 1):
         calls = f"{r['calls']} calls" if r["calls"] is not None else ""
