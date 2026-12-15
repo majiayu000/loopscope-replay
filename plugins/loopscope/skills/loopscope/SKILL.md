@@ -30,6 +30,7 @@ It exits when it sees something secret-looking; tell the user, do not work aroun
 
 ## 3. Read `run.json`, not the rollout
 - `derived`: totals, cache hit %, cost split (`cost_usd`, `cost_pct`, `token_pct`), first/max input, window %, files and lines edited, failed commands.
+- If model pricing or usage is missing for a step, its cost is `null` and the session cost split is omitted. Do not interpret missing costs as zero or sum only the priced steps.
 - `steps[]`: one entry per model call with `input`, `cached`, `fresh`, `input_delta`, `cache_hit_pct`, `cost_usd`, `cost_pct`, `window_pct`, `reasoning`, agent `messages`, and `calls[].commands` (`cmd`, `types`, `exit_code`, `seconds`, `output` preview or `null` when hidden, `truncated_from_tokens`) and `calls[].edits` (`path`, `added`, `removed`, `diff`).
 - `context[]`: what was injected before the first call, by size only. Codex logs its full system prompt; Claude Code does not, so its list holds only the attachments (skills list, tool lists, hook output, CLAUDE.md…).
 - Token fields: `cached` = cache reads, `write_5m` / `write_1h` = cache writes (Anthropic bills these at 1.25x / 2x input; OpenAI does not bill them), `fresh` = everything not read from cache, including writes. `derived.cost_usd` splits `fresh`, `cache_write`, `cached`, `output`. For Claude Code, cache writes are usually the biggest input cost; say so when it is.

@@ -381,7 +381,10 @@ def parse_claude(rows, r):
                         "cache_reason": None, **new_step()}
                 by_id[sid] = step
                 steps.append(step)
-                model = model or m.get("model")
+            # Metadata can arrive on later fragments of the same response.
+            step["model"] = step["model"] or m.get("model")
+            model = model or step["model"]
+            step.setdefault("_usage_fields", set()).update(u)
             # One API response is logged as several lines with the same usage; keep the maximum.
             cc = u.get("cache_creation") or {}
             w1h = cc.get("ephemeral_1h_input_tokens", 0)
@@ -465,7 +468,10 @@ def finish(parsed):
         s["step"] = i + 1
         s["t"] = round(s.pop("t_abs") - t0, 1)
         s["fresh"] = s["input"] - s["cached"]
-        pr = price_for(s["model"])
+        # Claude usage may be absent; explicit zero counters are still measurements.
+        fields = s.pop("_usage_fields", None)
+        measured = fields is None or {"input_tokens", "output_tokens"} <= fields
+        pr = price_for(s["model"]) if measured else None
         s["cost_usd"] = None if not pr else (
             (s["fresh"] - s["write_5m"] - s["write_1h"]) * pr["fresh"] + s["cached"] * pr["cached"]
             + s["write_5m"] * pr["write_5m"] + s["write_1h"] * pr["write_1h"] + s["output"] * pr["output"]) / 1e6
@@ -492,7 +498,8 @@ def finish(parsed):
         "compactions": len(events),
     }
     models = sorted({s["model"] for s in steps if s["model"]})
-    priced = bool(steps) and all(price_for(m) for m in models)
+    # Only show a session total when every step could be priced.
+    priced = bool(steps) and all(s["cost_usd"] is not None for s in steps)
     if priced:
         parts = {"fresh": 0.0, "cache_write": 0.0, "cached": 0.0, "output": 0.0}
         for s in steps:
@@ -505,10 +512,9 @@ def finish(parsed):
         derived["cost_usd"] = {k: round(v, 4) for k, v in parts.items()} | {"total": round(total, 4)}
         derived["cost_pct"] = {k: round(100 * v / total, 1) if total else 0.0 for k, v in parts.items()}
         base = tot["input"] + tot["output"]
-        derived["token_pct"] = {"fresh": round(100 * (tot["fresh"] - tot["cache_write"]) / base, 1),
-                                "cache_write": round(100 * tot["cache_write"] / base, 1),
-                                "cached": round(100 * tot["cached"] / base, 1),
-                                "output": round(100 * tot["output"] / base, 1)}
+        volumes = {"fresh": tot["fresh"] - tot["cache_write"], "cache_write": tot["cache_write"],
+                   "cached": tot["cached"], "output": tot["output"]}
+        derived["token_pct"] = {k: round(100 * v / base, 1) if base else 0.0 for k, v in volumes.items()}
     compacted_before = {e["after_step"] + 1 for e in events}
     shared = steps[0]["cached"] if steps else 0
     for i, s in enumerate(steps):

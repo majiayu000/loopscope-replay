@@ -89,6 +89,56 @@ class CodexExtract(unittest.TestCase):
 
 
 class ClaudeExtract(unittest.TestCase):
+    def test_incomplete_pricing_keeps_replay_without_a_partial_total(self):
+        for missing in ("model", "usage", "all_usage", "output_tokens"):
+            with self.subTest(missing=missing), tempfile.TemporaryDirectory() as tmp:
+                rows = [json.loads(line) for line in (FIX / "claude.jsonl").read_text().splitlines()]
+                for row in rows:
+                    if row["type"] == "assistant" and (missing == "all_usage" or row["message"]["id"] == "m2"):
+                        if missing == "output_tokens":
+                            row["message"]["usage"].pop(missing)
+                        else:
+                            row["message"].pop("model" if missing == "model" else "usage")
+                session = Path(tmp) / "sample.jsonl"
+                session.write_text("\n".join(map(json.dumps, rows)))
+                result, replay, _ = extract(session, tmp)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(replay["derived"]["steps"], 3)
+                self.assertIsNone(replay["steps"][1]["cost_usd"])
+                if missing != "all_usage":
+                    self.assertGreater(replay["steps"][0]["cost_usd"], 0)
+                for key in ("cost_usd", "cost_pct", "token_pct"):
+                    self.assertNotIn(key, replay["derived"])
+
+    def test_metadata_can_arrive_across_fragments_of_one_response(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            rows = [json.loads(line) for line in (FIX / "claude.jsonl").read_text().splitlines()]
+            first, second = [row["message"] for row in rows if row.get("message", {}).get("id") == "m1"]
+            first.pop("model")
+            first["usage"].pop("output_tokens")
+            second["usage"].pop("input_tokens")
+            session = Path(tmp) / "fragments.jsonl"
+            session.write_text("\n".join(map(json.dumps, rows)))
+            result, replay, _ = extract(session, tmp)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(replay["steps"][0]["model"], second["model"])
+            self.assertEqual(replay["derived"]["steps"], 3)
+            self.assertGreater(replay["derived"]["cost_usd"]["total"], 0)
+            self.assertNotIn("_usage_fields", replay["steps"][0])
+
+    def test_explicit_zero_usage_is_not_missing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            rows = [json.loads(line) for line in (FIX / "claude.jsonl").read_text().splitlines()]
+            for row in rows:
+                if row["type"] == "assistant":
+                    row["message"]["usage"] = {"input_tokens": 0, "output_tokens": 0}
+            session = Path(tmp) / "zero.jsonl"
+            session.write_text("\n".join(map(json.dumps, rows)))
+            result, replay, _ = extract(session, tmp)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(replay["derived"]["cost_usd"]["total"], 0)
+            self.assertTrue(all(value == 0 for value in replay["derived"]["token_pct"].values()))
+
     def test_dedup_cache_writes_and_failures(self):
         with tempfile.TemporaryDirectory() as tmp:
             res, r, _ = extract("claude.jsonl", tmp)
