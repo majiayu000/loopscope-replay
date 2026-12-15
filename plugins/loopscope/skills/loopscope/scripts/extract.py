@@ -572,7 +572,8 @@ def main():
                     help="extra text to hide wherever it appears (a name, a handle, a client); repeatable")
     ap.add_argument("--no-git-identity", action="store_true", help="do not auto-hide git user.name / user.email")
     args = ap.parse_args()
-    rows = [json.loads(line) for line in open(args.session) if line.strip()]
+    with open(args.session, encoding="utf-8-sig") as source:
+        rows = [json.loads(line) for line in source if line.strip()]
     r = Redactor(args.repo, args.home, args.redact + ([] if args.no_git_identity else git_identity()))
     codex = any(x.get("type") == "session_meta" for x in rows[:5])
     parsed = parse_codex(rows, r) if codex else parse_claude(rows, r)
@@ -580,7 +581,7 @@ def main():
         parsed["task"] = parsed["prompts"][0]   # what the user said first, not injected context
     run = finish(parsed)
     require_clean(run, "run.json")
-    Path(args.out).write_text(json.dumps(run, ensure_ascii=False, indent=1))
+    Path(args.out).write_text(json.dumps(run, ensure_ascii=False, indent=1), encoding="utf-8")
     d = run["derived"]
     print(f"{run['agent']}: {d['steps']} steps, {d['commands']} commands, {d['files_edited']} files edited → {args.out}",
           file=sys.stderr)

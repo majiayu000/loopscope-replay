@@ -153,8 +153,8 @@ def main():
     ap.add_argument("article")
     ap.add_argument("-o", "--out", required=True)
     args = ap.parse_args()
-    run = json.loads(Path(args.run).read_text())
-    art = json.loads(Path(args.article).read_text())
+    run = json.loads(Path(args.run).read_text(encoding="utf-8-sig"))
+    art = json.loads(Path(args.article).read_text(encoding="utf-8-sig"))
     require_clean(run, "run.json")
     require_clean(art, "article.json")
     zh = art.get("lang", "zh-CN").startswith("zh")
@@ -165,7 +165,7 @@ def main():
         head.append(f'<meta name="tags" content="{html.escape(", ".join(art["tags"]))}">')
     if art.get("draft", True):
         head.append('<meta name="draft" content="true">')
-    page = ASSET.read_text()
+    page = ASSET.read_text(encoding="utf-8")
     slots = {
         "__LANG__": html.escape(art.get("lang", "zh-CN")),
         "__HEAD__": "\n".join(head),
@@ -198,7 +198,7 @@ def main():
         raise SystemExit(f"unreplaced placeholders: {sorted(set(leftover))}")
     page = pattern.sub(lambda m: slots[m[0]], page)
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
-    Path(args.out).write_text(page)
+    Path(args.out).write_text(page, encoding="utf-8")
     print(args.out)
 
 
