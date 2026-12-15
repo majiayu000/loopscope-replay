@@ -323,6 +323,16 @@ def claude_tool(r, block, result, structured):
     return call
 
 
+def turn_bounds(steps):
+    """First and last observed step per turn, in numeric turn order."""
+    bounds = {}
+    for step in steps:
+        turn = step["turn"]
+        first = bounds[turn][0] if turn in bounds else step
+        bounds[turn] = (first, step)
+    return sorted(bounds.items())
+
+
 def parse_claude(rows, r):
     rows = [x for x in rows if isinstance(x, dict)]
     first = next((x for x in rows if x.get("cwd")), {})
@@ -397,8 +407,7 @@ def parse_claude(rows, r):
     for s in steps:
         s.pop("fresh_in", None)
     active = 0.0
-    for n in sorted({s["turn"] for s in steps}):
-        in_turn = [s for s in steps if s["turn"] == n]
+    for n, in_turn in turn_bounds(steps):
         active += in_turn[-1]["t_abs"] - turn_start.get(n, in_turn[0]["t_abs"])
     times = [ts(x["timestamp"]) for x in rows if x.get("timestamp")]
     t0 = min([steps[0]["t_abs"]] + list(turn_start.values())) if steps else (min(times) if times else 0)
@@ -519,8 +528,7 @@ def finish(parsed):
     derived["cache_events"] = by_type
     derived["cache_extra_cost_usd"] = round(sum(s["cache_event"]["extra_cost_usd"] or 0 for s in steps if s["cache_event"]), 4)
     derived["turns"] = []
-    for n in sorted({s["turn"] for s in steps}):
-        in_turn = [s for s in steps if s["turn"] == n]
+    for n, in_turn in turn_bounds(steps):
         before = steps[in_turn[0]["step"] - 2] if in_turn[0]["step"] > 1 else None
         prompts = parsed.get("prompts") or []
         derived["turns"].append({"turn": n, "prompt": prompts[n - 1] if n - 1 < len(prompts) else None,
