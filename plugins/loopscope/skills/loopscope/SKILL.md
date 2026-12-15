@@ -20,6 +20,7 @@ python3 <skill>/scripts/sessions.py [--cwd REPO_DIR] [--agent codex|claude] [--l
 It lists recent sessions, newest first, with status (`finished`, `running`, `unfinished`), last write time, working directory, model calls and the user's first message. It hides automated runs and subagents (`--all` shows them). Use it instead of searching the session folders yourself.
 - If the user named a session, use it. Otherwise show the list and let them choose; if they are away, take the newest `finished` session that matches what they described, and say which one you took and why.
 - Avoid `running` sessions (one may be your own). If the user wants one anyway, the page is a snapshot; `run.json` has `status` and `snapshot_at` and the page shows a banner.
+- Snapshot times are written in UTC. Explicit offsets are respected; timestamps without an offset are interpreted as UTC, not the exporting computer's local time.
 - The repo the agent worked in is the session's working directory unless the user says otherwise. Its path becomes `/repo`; anything else under home is treated as personal.
 
 ## 2. Extract
