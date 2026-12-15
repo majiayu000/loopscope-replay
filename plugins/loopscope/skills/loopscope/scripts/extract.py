@@ -17,7 +17,7 @@ import re
 import subprocess
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from privacy import SECRET, require_clean
@@ -71,7 +71,11 @@ def price_for(model):
 
 
 def ts(s):
-    return datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
+    instant = datetime.fromisoformat(s.replace("Z", "+00:00"))
+    # Offset-free timestamps in a portable export must not inherit the reader's TZ.
+    if instant.tzinfo is None:
+        instant = instant.replace(tzinfo=timezone.utc)
+    return instant.timestamp()
 
 
 def preview(text, head=14, tail=6, width=160):
@@ -552,7 +556,8 @@ def finish(parsed):
         "originator": parsed["originator"],
         "status": status,
         "automated": bool(parsed.get("automated")),
-        "snapshot_at": datetime.fromtimestamp(last_event).astimezone().isoformat(timespec="minutes") if last_event else None,
+        "snapshot_at": datetime.fromtimestamp(last_event, timezone.utc).isoformat(timespec="minutes")
+        if last_event is not None else None,
         "model": parsed["model"],
         "context_window": window,
         "price": {"date": PRICE_DATE, "usd_per_mtok": main_price} if main_price else None,
