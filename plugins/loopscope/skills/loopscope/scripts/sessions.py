@@ -110,10 +110,16 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cwd", help="only sessions whose working directory is this path (or inside it)")
     ap.add_argument("--agent", choices=["codex", "claude"])
-    ap.add_argument("--limit", type=int, default=10)
+    ap.add_argument("--limit", type=int, default=10, help="maximum sessions to show (0 for none)")
     ap.add_argument("--all", action="store_true", help="include automated runs and subagents")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
+    if a.limit < 0:
+        ap.error("--limit must be non-negative")
+    if a.limit == 0:
+        if a.json:
+            print("[]")
+        return
     home = Path.home()
     want = os.path.realpath(os.path.expanduser(a.cwd)) if a.cwd else None
     files = []
@@ -124,7 +130,8 @@ def main():
         files += [("claude", p) for p in root.glob("*/*.jsonl")]
         if a.all:
             files += [("claude", p) for p in root.glob("*/*/subagents/*.jsonl")]
-    files.sort(key=lambda t: t[1].stat().st_mtime, reverse=True)
+    # A copied set of logs can share an mtime. Never let filesystem order decide the cutoff.
+    files.sort(key=lambda t: (-t[1].stat().st_mtime_ns, t[0], str(t[1])))
     now, rows = time.time(), []
     for kind, path in files:
         try:
@@ -133,7 +140,7 @@ def main():
             continue
         if info["automated"] and not a.all:
             continue
-        if want and not (info["cwd"] and os.path.realpath(info["cwd"]).startswith(want)):
+        if want and not (info["cwd"] and Path(os.path.realpath(info["cwd"])).is_relative_to(want)):
             continue
         idle = now - path.stat().st_mtime
         info["status"] = "finished" if info["finished"] else "running" if idle < RUNNING_S else "unfinished"
