@@ -8,7 +8,8 @@ Usage: python3 check.py RUN.json ARTICLE.json
    Small counts (<= 20) and numbers inside `code` spans are exempt.
 2. No local paths, emails or secret-looking strings, in the article or in run.json.
 3. Every step note refers to a step that exists (missing notes are only reported).
-4. A headline, a plain summary (task, result) and 2-6 ordered stages exist, without jargon.
+4. A headline, a plain summary (task, result) and ordered stages exist, without jargon.
+   One-step replays use one stage; longer replays use 2-6 stages.
 5. Text budgets (warnings only): short headline, summary, stage and step titles; at most 5 uncertain items.
 Exits non-zero and lists each problem with its location.
 """
@@ -17,6 +18,7 @@ import re
 import sys
 from pathlib import Path
 
+from build import duplicate_widgets
 from privacy import require_clean
 
 NUMBER = re.compile(r"(?<![\w.])\$?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(?![\w.]*\.\d)")
@@ -83,7 +85,7 @@ def main():
     allowed = set()
     numbers_in(run, allowed)
     numbers_in(article.get("date", ""), allowed)
-    problems = []
+    problems = list(duplicate_widgets(article))
     # Facts from outside the log (a PR number, a later re-run) must name their source.
     for i, fact in enumerate(article.get("external", [])):
         if not fact.get("source"):
@@ -113,7 +115,10 @@ def main():
         if not summary.get(key):
             problems.append(f"summary.{key}: missing; say in one plain sentence what the agent was asked to do and what came of it")
     phases = article.get("phases", [])
-    if not 2 <= len(phases) <= 6:
+    if len(run["steps"]) == 1:
+        if len(phases) != 1:
+            problems.append(f"phases: {len(phases)} given; use one stage for a one-step replay")
+    elif not 2 <= len(phases) <= 6:
         problems.append(f"phases: {len(phases)} given; group the steps into 2 to 6 stages")
     last = 0
     for i, ph in enumerate(phases):
