@@ -164,6 +164,7 @@ def parse_codex(rows, r):
     task, steps, events = None, [], []
     turn_model, turn_order, prompts, saw_items = {}, [], [], False
     pending, open_call = new_step(), None
+    awaiting_output = {}
     for x in rows:
         p = x.get("payload") or {}
         t, pt = x["type"], p.get("type")
@@ -191,14 +192,25 @@ def parse_codex(rows, r):
             pending["reasoning_blocks"] += 1
         elif t == "response_item" and pt == "message" and p.get("role") == "assistant":
             pending["messages"].append(r.clean("".join(c.get("text", "") for c in p["content"]), "assistant message"))
-        elif t == "response_item" and pt in ("custom_tool_call_output", "function_call_output") and open_call is not None:
+        elif t == "response_item" and pt in ("custom_tool_call_output", "function_call_output"):
+            # Parallel calls can finish in either order. Older outputs without an
+            # ID are only attributable when one invocation is outstanding.
+            call_id = p.get("call_id")
+            if call_id is None:
+                call = awaiting_output.popitem()[1] if len(awaiting_output) == 1 else None
+            else:
+                call = awaiting_output.pop(call_id, None) if isinstance(call_id, str) else None
+            if call is None:
+                continue
             text = "".join(c.get("text", "") for c in p.get("output", []) if isinstance(c, dict)) \
                 if isinstance(p.get("output"), list) else str(p.get("output", ""))
             cut = re.search(r"original token count: (\d+)", text)
             if cut:
-                open_call["truncated_from_tokens"] = int(cut.group(1))
+                call["truncated_from_tokens"] = int(cut.group(1))
         elif t == "response_item" and pt in ("custom_tool_call", "function_call"):
             open_call = new_call(p.get("name"))
+            call_id = p.get("call_id")
+            awaiting_output[call_id if isinstance(call_id, str) else object()] = open_call
             # exec scripts may call tools other than exec_command; keep their names.
             for name, call_args in re.findall(r"tools\.(\w+)\((\{.*?\})\)", p.get("input") or "", re.S):
                 if name == "write_stdin":
