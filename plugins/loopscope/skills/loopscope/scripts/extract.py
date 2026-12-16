@@ -391,13 +391,11 @@ def parse_claude(rows, r):
             step.setdefault("_usage_fields", set()).update(u)
             # One API response is logged as several lines with the same usage; keep the maximum.
             cc = u.get("cache_creation") or {}
-            w1h = cc.get("ephemeral_1h_input_tokens", 0)
-            w5m = cc.get("ephemeral_5m_input_tokens", u.get("cache_creation_input_tokens", 0) - w1h)
+            step["_writes"] = max(step.get("_writes", 0), u.get("cache_creation_input_tokens", 0))
             step["fresh_in"] = max(step.get("fresh_in", 0), u.get("input_tokens", 0))
             step["cached"] = max(step["cached"], u.get("cache_read_input_tokens", 0))
-            step["write_5m"] = max(step["write_5m"], w5m)
-            step["write_1h"] = max(step["write_1h"], w1h)
-            step["input"] = step["fresh_in"] + step["cached"] + step["write_5m"] + step["write_1h"]
+            step["write_5m"] = max(step["write_5m"], cc.get("ephemeral_5m_input_tokens", 0))
+            step["write_1h"] = max(step["write_1h"], cc.get("ephemeral_1h_input_tokens", 0))
             step["output"] = max(step["output"], u.get("output_tokens", 0))
             step["reasoning"] = max(step["reasoning"], (u.get("output_tokens_details") or {}).get("thinking_tokens", 0))
             reason = ((m.get("diagnostics") or {}).get("cache_miss_reason") or {}).get("type")
@@ -412,7 +410,10 @@ def parse_claude(rows, r):
                 elif block.get("type") == "tool_use":
                     step["calls"].append(claude_tool(r, block, results.get(block.get("id")), structured.get(block.get("id"))))
     for s in steps:
-        s.pop("fresh_in", None)
+        # A fragment may report only the aggregate. Infer the short-lived
+        # remainder once, after collecting any hourly writes for this response.
+        s["write_5m"] = max(s["write_5m"], s.pop("_writes") - s["write_1h"])
+        s["input"] = s.pop("fresh_in") + s["cached"] + s["write_5m"] + s["write_1h"]
     active = 0.0
     for n, in_turn in turn_bounds(steps):
         active += in_turn[-1]["t_abs"] - turn_start.get(n, in_turn[0]["t_abs"])
@@ -504,6 +505,7 @@ def finish(parsed):
     models = sorted({s["model"] for s in steps if s["model"]})
     # Only show a session total when every step could be priced.
     priced = bool(steps) and all(s["cost_usd"] is not None for s in steps)
+    total = 0.0
     if priced:
         parts = {"fresh": 0.0, "cache_write": 0.0, "cached": 0.0, "output": 0.0}
         for s in steps:
@@ -528,8 +530,9 @@ def finish(parsed):
         s["input_delta"] = s["input"] - prev["input"] if prev else None
         s["cache_hit_pct"] = round(100 * s["cached"] / s["input"], 1) if s["input"] else None
         s["window_pct"] = round(100 * s["input"] / window, 1) if window else None
-        if priced and derived["cost_usd"]["total"]:
-            s["cost_pct"] = round(100 * s["cost_usd"] / derived["cost_usd"]["total"], 1)
+        # The four-decimal display total can round even a positive estimate to zero.
+        if total:
+            s["cost_pct"] = round(100 * s["cost_usd"] / total, 1)
         s["cache_event"] = cache_event(s, prev, nxt, s["step"] in compacted_before, shared, parsed["long_gap_s"])
     by_type = {}
     for s in steps:
