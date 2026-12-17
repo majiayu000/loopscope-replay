@@ -34,10 +34,13 @@ def head_lines(path, n=400, limit=3_000_000, stop=None):
                 break
             remaining -= len(line)
             try:
-                out.append(json.loads(line))
+                record = json.loads(line)
             except ValueError:
                 continue
-            if stop and stop(out[-1]):
+            if not isinstance(record, dict):
+                continue
+            out.append(record)
+            if stop and stop(record):
                 break
     return out
 
@@ -59,9 +62,11 @@ def tail_lines(path, limit=120_000):
     out = []
     for line in chunk.splitlines()[1 if partial else 0:]:
         try:
-            out.append(json.loads(line))
+            record = json.loads(line)
         except ValueError:
-            pass
+            continue
+        if isinstance(record, dict):
+            out.append(record)
     return out
 
 
