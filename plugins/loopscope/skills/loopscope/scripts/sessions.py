@@ -97,7 +97,7 @@ def codex(path):
     last_end = max((i for i, k in enumerate(kinds) if k in ("task_complete", "turn_aborted")), default=-1)
     finished = last_end > last_start if (last_start >= 0 or last_end >= 0) else False
     return {"agent": "codex", "cwd": meta.get("cwd"), "started": meta.get("timestamp") or (head[0].get("timestamp") if head else None),
-            "prompt": prompt, "calls": count(path, b'"token_usage_record"'), "finished": finished, "automated": automated}
+            "prompt": prompt, "calls": None, "finished": finished, "automated": automated}
 
 
 def claude(path):
@@ -155,6 +155,11 @@ def main():
             continue
         if want and not (info["cwd"] and Path(os.path.realpath(info["cwd"])).is_relative_to(want)):
             continue
+        if kind == "codex":
+            try:
+                info["calls"] = count(path, b'"token_usage_record"')
+            except OSError:
+                continue
         idle = now - stamp.st_mtime
         info["status"] = "finished" if info["finished"] else "running" if idle < RUNNING_S else "unfinished"
         info["last_write"] = time.strftime("%m-%d %H:%M", time.localtime(stamp.st_mtime))
