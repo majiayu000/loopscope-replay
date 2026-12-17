@@ -290,6 +290,19 @@ def text_of(content):
     return ""
 
 
+def claude_prompt(row):
+    """Share the same request boundary between the picker and the replay."""
+    if row.get("type") != "user" or row.get("isMeta") or row.get("isCompactSummary"):
+        return ""
+    content = (row.get("message") or {}).get("content")
+    if isinstance(content, list) and any(isinstance(c, dict) and c.get("type") == "tool_result" for c in content):
+        return ""
+    text = text_of(content)
+    if not text.strip() or text.lstrip().startswith(("<", "[Request interrupted")):
+        return ""
+    return text
+
+
 def claude_tool(r, block, result, structured):
     """Turn one tool_use block and its result into a call entry."""
     name, inp = block.get("name"), block.get("input") or {}
@@ -361,11 +374,9 @@ def parse_claude(rows, r):
             context.append({"label": f"attachment.{a.get('type', 'unknown')}", "chars": len(json.dumps(a, ensure_ascii=False))})
         elif t == "system" and x.get("subtype") == "compact_boundary":
             events.append({"type": "compaction", "t": ts(x["timestamp"]), "after_step": len(steps)})
-        elif t == "user" and not x.get("isMeta") and not x.get("isCompactSummary"):
-            content = (x.get("message") or {}).get("content")
-            text = text_of(content) if not (isinstance(content, list) and any(
-                isinstance(c, dict) and c.get("type") == "tool_result" for c in content)) else ""
-            if text and not text.lstrip().startswith("<") and not text.startswith("[Request interrupted"):
+        elif t == "user":
+            text = claude_prompt(x)
+            if text:
                 turn += 1
                 turn_start[turn] = ts(x["timestamp"])
                 prompts.append(r.clean(preview(text, 12, 2), "user message"))

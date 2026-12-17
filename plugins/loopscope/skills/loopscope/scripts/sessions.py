@@ -16,6 +16,7 @@ import sys
 import time
 from pathlib import Path
 
+from extract import claude_prompt
 from privacy import SECRET
 
 RUNNING_S = 600
@@ -91,14 +92,7 @@ def claude(path):
     head = head_lines(path, 80)
     first = next((x for x in head if x.get("cwd")), {})
     automated = first.get("entrypoint") in ("sdk-cli", "sdk-py", "sdk-ts") or first.get("isSidechain") or "/subagents/" in str(path)
-    prompt = ""
-    for x in head:
-        if x.get("type") == "user" and not x.get("isMeta"):
-            c = (x.get("message") or {}).get("content")
-            text = c if isinstance(c, str) else " ".join(b.get("text", "") for b in c or [] if isinstance(b, dict) and b.get("type") == "text")
-            if text.strip() and not text.lstrip().startswith("<"):
-                prompt = text
-                break
+    prompt = next(filter(None, map(claude_prompt, head)), "")
     tail = tail_lines(path)
     last = next((x for x in reversed(tail) if x.get("type") in ("assistant", "user")), {})
     finished = last.get("type") == "assistant" and (last.get("message") or {}).get("stop_reason") == "end_turn"
