@@ -16,7 +16,7 @@ import sys
 import time
 from pathlib import Path
 
-from extract import claude_prompt
+from extract import claude_prompt, codex_automated
 from privacy import SECRET
 
 RUNNING_S = 600
@@ -69,7 +69,7 @@ def count(path, needle):
 def codex(path):
     head = head_lines(path, stop=is_codex_prompt)
     meta = next((x.get("payload") or {} for x in head if x.get("type") == "session_meta"), {})
-    automated = meta.get("originator") == "codex_exec" or isinstance(meta.get("source"), dict) or meta.get("source") == "exec"
+    automated = codex_automated(meta)
     prompt = ""
     for x in head:
         p = x.get("payload") or {}

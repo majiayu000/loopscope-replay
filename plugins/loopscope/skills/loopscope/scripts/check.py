@@ -85,8 +85,16 @@ def main():
     numbers_in(article.get("date", ""), allowed)
     problems = []
     # Facts from outside the log (a PR number, a later re-run) must name their source.
-    for i, fact in enumerate(article.get("external", [])):
-        if not fact.get("source"):
+    external = article.get("external", [])
+    if not isinstance(external, list):
+        problems.append("external: expected a list of facts")
+        external = []
+    for i, fact in enumerate(external):
+        if not isinstance(fact, dict):
+            problems.append(f"external[{i}]: expected an object with a value and source")
+            continue
+        source = fact.get("source")
+        if not isinstance(source, str) or not source.strip():
             problems.append(f"external[{i}]: {fact.get('value')!r} has no source")
         else:
             numbers_in(fact.get("value"), allowed)
