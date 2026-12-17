@@ -102,6 +102,7 @@ def main():
                 start = max(0, m.start() - 20)
                 problems.append(f"{where}: {m.group(0)!r} not found in run.json (…{text[start:m.end() + 20]}…)")
     steps = {str(s["step"]) for s in run["steps"]}
+    covered = set()
     for step in article.get("steps", {}):
         if step not in steps:
             problems.append(f"steps.{step}: no such step in run.json")
@@ -126,7 +127,13 @@ def main():
             problems.append(f"phases[{i}].steps: {rng} is not a valid step range")
         elif a <= last:
             problems.append(f"phases[{i}].steps: {rng} overlaps or goes back before the previous stage")
+        else:
+            covered.update(str(s["step"]) for s in run["steps"] if a <= s["step"] <= b)
         last = max(last, b)
+    # Notes are optional, but phase evidence must account for every observed step.
+    uncovered = sorted(steps - covered, key=int)
+    if uncovered:
+        problems.append(f"phases: uncovered steps: {', '.join(uncovered)}")
     for where, text in [("headline", article.get("headline", ""))] + [(f"summary.{k}", v) for k, v in summary.items()] + \
             [(f"phases[{i}].{k}", ph.get(k, "")) for i, ph in enumerate(phases) for k in ("title", "body")]:
         hit = JARGON.search(text)
