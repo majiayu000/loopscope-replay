@@ -137,9 +137,16 @@ def main():
         if a.all:
             files += [("claude", p) for p in root.glob("*/*/subagents/*.jsonl")]
     # A copied set of logs can share an mtime. Never let filesystem order decide the cutoff.
-    files.sort(key=lambda t: (-t[1].stat().st_mtime_ns, t[0], str(t[1])))
-    now, rows = time.time(), []
+    stamped = []
     for kind, path in files:
+        try:
+            stamp = path.stat()
+        except OSError:
+            continue
+        stamped.append((kind, path, stamp))
+    stamped.sort(key=lambda t: (-t[2].st_mtime_ns, t[0], str(t[1])))
+    now, rows = time.time(), []
+    for kind, path, stamp in stamped:
         try:
             info = codex(path) if kind == "codex" else claude(path)
         except OSError:
@@ -148,9 +155,9 @@ def main():
             continue
         if want and not (info["cwd"] and Path(os.path.realpath(info["cwd"])).is_relative_to(want)):
             continue
-        idle = now - path.stat().st_mtime
+        idle = now - stamp.st_mtime
         info["status"] = "finished" if info["finished"] else "running" if idle < RUNNING_S else "unfinished"
-        info["last_write"] = time.strftime("%m-%d %H:%M", time.localtime(path.stat().st_mtime))
+        info["last_write"] = time.strftime("%m-%d %H:%M", time.localtime(stamp.st_mtime))
         info["path"] = str(path)
         info["prompt"] = "[hidden]" if SECRET.search(info["prompt"]) else " ".join(info["prompt"].split())[:80]
         rows.append(info)
