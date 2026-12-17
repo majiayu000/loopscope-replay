@@ -172,6 +172,8 @@ def main():
         # The JSON interface is UTF-8 even when stdout inherits an ASCII locale.
         sys.stdout.buffer.write((json.dumps(rows, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
         return
+    # Match the JSON interface under inherited ASCII locales as well.
+    sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
     for i, r in enumerate(rows, 1):
         calls = f"{r['calls']} calls" if r["calls"] is not None else ""
         print(f"{i:2}. [{r['status']:10}] {r['agent']:6} last {r['last_write']}  {Path(r['cwd'] or '?').name:20} {calls:>9}  {r['prompt']}")
