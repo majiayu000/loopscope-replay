@@ -25,15 +25,19 @@ RUNNING_S = 600
 def head_lines(path, n=400, limit=3_000_000, stop=None):
     """Parse lines from the start, until `stop(record)` is true or the limits are hit.
     Codex writes its whole system prompt before the first user message."""
-    out, read = [], 0
+    out, remaining = [], limit
     with open(path, "rb") as f:
-        for line in f:
-            read += len(line)
+        while remaining > 0 and len(out) < n:
+            # One extra byte distinguishes an exact EOF from a cut-off row.
+            line = f.readline(remaining + 1)
+            if not line or len(line) > remaining:
+                break
+            remaining -= len(line)
             try:
                 out.append(json.loads(line))
             except ValueError:
                 continue
-            if (stop and stop(out[-1])) or len(out) >= n or read >= limit:
+            if stop and stop(out[-1]):
                 break
     return out
 
@@ -45,12 +49,15 @@ def is_codex_prompt(x):
 
 
 def tail_lines(path, limit=120_000):
-    size = os.path.getsize(path)
+    start = max(0, os.path.getsize(path) - limit)
     with open(path, "rb") as f:
-        f.seek(max(0, size - limit))
-        chunk = f.read()
+        partial = False
+        if start:
+            f.seek(start - 1)
+            partial = f.read(1) != b"\n"
+        chunk = f.read(limit)
     out = []
-    for line in chunk.splitlines()[1 if size > limit else 0:]:
+    for line in chunk.splitlines()[1 if partial else 0:]:
         try:
             out.append(json.loads(line))
         except ValueError:
