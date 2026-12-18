@@ -18,7 +18,7 @@ import re
 import sys
 from pathlib import Path
 
-from build import widget_problems
+from build import inline_code_delimiters, widget_problems
 from privacy import require_clean
 
 NUMBER = re.compile(r"(?<![\w.])\$?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(?![\w.]*\.\d)")
@@ -29,6 +29,18 @@ def evidence_numbers(text):
     # Han prose often has no spaces around counts. Keep match offsets intact
     # and retain the existing boundaries for identifiers like Python312.
     return NUMBER.finditer(re.sub(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]", " ", text))
+
+
+def mask_inline_code(text):
+    """Hide rendered code spans from numeric checks without shifting offsets."""
+    parts, cursor = [], 0
+    for opening, closing in inline_code_delimiters(text):
+        start, end = opening.start(), closing.end()
+        parts.extend((text[cursor:start], " " * (end - start)))
+        cursor = end
+    if not parts:
+        return text
+    return "".join(parts) + text[cursor:]
 
 
 def numbers_in(value, found):
@@ -101,7 +113,7 @@ def main():
     for where, text in texts(article):
         for m in re.finditer(r"\$\d+\.\d{4,}", text):
             problems.append(f"{where}: {m.group(0)!r} is too precise; round money to two or three significant digits")
-        for m in evidence_numbers(re.sub(r"`[^`]*`", "", text)):
+        for m in evidence_numbers(mask_inline_code(text)):
             whole, frac = m.group(1).replace(",", ""), m.group(2)
             x = float(whole + ("." + frac if frac else ""))
             if not frac and x <= 20:
