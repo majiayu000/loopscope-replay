@@ -203,6 +203,26 @@ class CheckAndBuild(unittest.TestCase):
         self.assertEqual([x for x in tests if x[0] == 1], [[1, None]])
         self.assertIn('No result', page)
 
+    def test_nextest_discovery_does_not_count_as_test_execution(self):
+        log = json.loads(self.run_path.read_text())
+        for step, cmd, code in zip(log["steps"], (
+            "cargo nextest run", "cargo nextest list",
+            "cargo nextest archive --archive-file tests.tar.zst", "cargo nextest --version",
+        ), (1, 0, 0, 0)):
+            step["calls"] = [{"commands": [{"cmd": cmd, "exit_code": code}], "edits": []}]
+        self.run_path.write_text(json.dumps(log))
+        _, path = self.check(article())
+        out = path.with_suffix(".html")
+        built = run("build.py", self.run_path, path, "-o", out)
+        self.assertEqual(built.returncode, 0, built.stderr)
+        page = out.read_text()
+        recap = json.loads(page.split("const recap = ")[1].split(";")[0])
+        self.assertEqual(recap, {"points": [{"step": 1, "role": "failed", "code": 1}], "state": "failed"})
+        tests = json.loads(page.split("const tests = ")[1].split(";")[0])
+        self.assertEqual(tests, [[1, 1]])
+        self.assertIn("1 test run", page)
+        self.assertNotIn("2 test runs", page)
+
     def test_synthetic_replay_is_reproducible(self):
         demo = ROOT / 'examples' / 'csv-replay'
         log, story = demo / 'run.json', demo / 'article.json'

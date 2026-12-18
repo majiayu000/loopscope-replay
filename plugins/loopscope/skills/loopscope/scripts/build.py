@@ -74,10 +74,11 @@ def phase_facts(run, a, b):
 
 
 # Commands that run a test suite, not ones that merely mention a tests/ directory.
+# Nextest also lists and archives tests without executing them.
 # Exclude chained commands whose final exit code may mask the test result.
 TEST_CMD = re.compile(
     r"^\s*(?:cd\s+[^;&|\n]+?\s*&&\s*)?(?:[A-Za-z_]\w*=\S+\s+)*(?:[\w./-]+/)?"
-    r"(?:cargo (?:test|nextest)|pytest|python3? -m (?:pytest|unittest)|go test|"
+    r"(?:cargo (?:test|nextest (?:run|r))|pytest|python3? -m (?:pytest|unittest)|go test|"
     r"(?:npm|pnpm|yarn|bun)(?: run)? test|vitest|jest|playwright test|make test|mvn test|gradle test|rspec|phpunit)"
     r"(?=\s|$)[^;&|\n]*\s*$"
 )
