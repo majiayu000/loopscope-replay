@@ -7,6 +7,7 @@ import argparse
 import html
 import json
 import re
+import shlex
 from pathlib import Path
 
 ASSET = Path(__file__).resolve().parent.parent / "assets" / "player.html"
@@ -102,7 +103,7 @@ def phase_facts(run, a, b):
                 last_failed = code not in (0, None)
                 failed += last_failed
                 unknown += code is None
-                tests += bool(TEST_CMD.match(command["cmd"]))
+                tests += runs_tests(command["cmd"])
     return {"commands": commands, "edits": len(edits), "failed": failed, "tests": tests,
             "last_failed": last_failed, "unknown": unknown}
 
@@ -112,10 +113,31 @@ def phase_facts(run, a, b):
 # Exclude chained commands whose final exit code may mask the test result.
 TEST_CMD = re.compile(
     r"^\s*(?:cd\s+[^;&|\n]+?\s*&&\s*)?(?:[A-Za-z_]\w*=\S+\s+)*(?:[\w./-]+/)?"
-    r"(?:cargo (?:test|nextest (?:run|r))|pytest|python3? -m (?:pytest|unittest)|go test|"
+    r"(?P<runner>cargo (?:test|nextest (?:run|r))|pytest|python3? -m (?:pytest|unittest)|go test|"
     r"(?:npm|pnpm|yarn|bun)(?: run)? test|vitest|jest|playwright test|make test|mvn test|gradle test|rspec|phpunit)"
     r"(?=\s|$)[^;&|\n]*\s*$"
 )
+
+
+PYTEST_COLLECTION_OPTIONS = {"--collect-only", "--collectonly", "--co"}
+
+
+def runs_tests(command):
+    match = TEST_CMD.match(command)
+    if not match:
+        return False
+    if match["runner"].endswith("pytest"):
+        args = command[match.end("runner"):]
+        if any(option in args for option in PYTEST_COLLECTION_OPTIONS):
+            try:
+                for arg in shlex.split(args):
+                    if arg == "--":
+                        break
+                    if arg in PYTEST_COLLECTION_OPTIONS:
+                        return False
+            except ValueError:
+                return False
+    return True
 
 
 def test_recap(run):
@@ -127,7 +149,7 @@ def test_recap(run):
             edits.append(number)
         for call in step["calls"]:
             for m in call["commands"]:
-                if TEST_CMD.match(m["cmd"]):
+                if runs_tests(m["cmd"]):
                     tests.append((number, m["cmd"].strip(), m["exit_code"]))
 
     # A step may contain parallel commands. Only use distinct, strictly later
@@ -262,7 +284,7 @@ def main():
         "__RECAP__": script_json(test_recap(run)),
         "__TESTS__": script_json([[s["step"], cmd["exit_code"]] for s in run["steps"]
                                   for call in s["calls"] for cmd in call["commands"]
-                                  if TEST_CMD.match(cmd["cmd"])]),
+                                  if runs_tests(cmd["cmd"])]),
     }
     # Substitute the template once. Log text can contain literal __NAME__ tokens.
     pattern = re.compile(r"__[A-Z_]+__")
