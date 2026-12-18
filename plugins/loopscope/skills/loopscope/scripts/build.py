@@ -51,15 +51,18 @@ def sections(items):
     return "\n".join(out)
 
 
-def duplicate_widgets(art):
-    """Report repeated panels, whose player elements use unique HTML IDs."""
+def widget_problems(art):
+    """Report unsupported or repeated appendix panels before rendering."""
     first = {}
     for part in ("before", "after"):
         for i, sec in enumerate(art.get(part, [])):
             widget = sec.get("widget")
-            if not isinstance(widget, str) or widget not in WIDGETS:
+            if widget is None or widget == "":
                 continue
             where = f"{part}[{i}].widget"
+            if not isinstance(widget, str) or widget not in WIDGETS:
+                yield f"{where}: expected 'context' or 'costs'"
+                continue
             if widget in first:
                 yield f"{where}: {widget!r} already used at {first[widget]}"
             else:
@@ -214,9 +217,9 @@ def main():
     art = json.loads(Path(args.article).read_text(encoding="utf-8-sig"))
     require_clean(run, "run.json")
     require_clean(art, "article.json")
-    repeated = list(duplicate_widgets(art))
-    if repeated:
-        raise SystemExit("\n".join(repeated))
+    problems = list(widget_problems(art))
+    if problems:
+        raise SystemExit("\n".join(problems))
     zh = art.get("lang", "zh-CN").startswith("zh")
     require_titles(art)
     head = [f"<title>{html.escape(art['title'])}</title>",

@@ -18,7 +18,7 @@ import re
 import sys
 from pathlib import Path
 
-from build import duplicate_widgets
+from build import widget_problems
 from privacy import require_clean
 
 NUMBER = re.compile(r"(?<![\w.])\$?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(?![\w.]*\.\d)")
@@ -91,7 +91,7 @@ def main():
     allowed = set()
     numbers_in(run, allowed)
     numbers_in(article.get("date", ""), allowed)
-    problems = list(duplicate_widgets(article))
+    problems = list(widget_problems(article))
     # Facts from outside the log (a PR number, a later re-run) must name their source.
     for i, fact in enumerate(article.get("external", [])):
         if not fact.get("source"):
