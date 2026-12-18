@@ -25,13 +25,19 @@ NUMBER = re.compile(r"(?<![\w.])\$?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(?![\w.]*
 JARGON = re.compile(r"(?i)\b(tokens?|cache[ds]?|caching|reasoning|prefix|rollout|run\.json)\b|缓存|推理|前缀|上下文窗口")
 
 
+def evidence_numbers(text):
+    # Han prose often has no spaces around counts. Keep match offsets intact
+    # and retain the existing boundaries for identifiers like Python312.
+    return NUMBER.finditer(re.sub(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]", " ", text))
+
+
 def numbers_in(value, found):
     if isinstance(value, bool) or value is None:
         return
     if isinstance(value, (int, float)):
         found.add(float(value))
     elif isinstance(value, str):
-        for m in NUMBER.finditer(value):
+        for m in evidence_numbers(value):
             found.add(float(m.group(1).replace(",", "") + ("." + m.group(2) if m.group(2) else "")))
     elif isinstance(value, dict):
         for v in value.values():
@@ -95,7 +101,7 @@ def main():
     for where, text in texts(article):
         for m in re.finditer(r"\$\d+\.\d{4,}", text):
             problems.append(f"{where}: {m.group(0)!r} is too precise; round money to two or three significant digits")
-        for m in NUMBER.finditer(re.sub(r"`[^`]*`", "", text)):
+        for m in evidence_numbers(re.sub(r"`[^`]*`", "", text)):
             whole, frac = m.group(1).replace(",", ""), m.group(2)
             x = float(whole + ("." + frac if frac else ""))
             if not frac and x <= 20:
