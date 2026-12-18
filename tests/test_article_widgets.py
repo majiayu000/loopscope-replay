@@ -49,3 +49,25 @@ class ArticleWidgets(unittest.TestCase):
         self.assertIn("after[1].widget: 'context' already used at after[0].widget", checked.stdout)
         self.assertEqual(built.returncode, 1, built.stdout + built.stderr)
         self.assertIsNone(page)
+
+    def test_unknown_or_invalid_widget_gets_field_diagnostic(self):
+        for widget in ("duration", ["context"]):
+            checked, built, page = self.cli(after=[{"heading": "Notes", "widget": widget}])
+            with self.subTest(widget=widget, command="check"):
+                self.assertEqual(checked.returncode, 1, checked.stdout + checked.stderr)
+                self.assertIn("after[0].widget: expected 'context' or 'costs'", checked.stdout)
+            with self.subTest(widget=widget, command="build"):
+                self.assertEqual(built.returncode, 1, built.stdout + built.stderr)
+                self.assertIn("after[0].widget: expected 'context' or 'costs'", built.stderr)
+                self.assertNotIn("Traceback", built.stderr)
+                self.assertIsNone(page)
+
+    def test_empty_optional_widget_remains_absent(self):
+        checked, built, page = self.cli(after=[
+            {"heading": "Without panel"}, {"heading": "Null panel", "widget": None},
+            {"heading": "Empty panel", "widget": ""},
+        ])
+        self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+        self.assertEqual(built.returncode, 0, built.stderr)
+        self.assertIn("<h2>Null panel</h2>", page)
+        self.assertNotIn('id="context-bars"', page)
