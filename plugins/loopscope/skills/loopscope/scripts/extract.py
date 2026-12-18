@@ -162,7 +162,7 @@ def parse_codex(rows, r):
             context.append({"label": f"world_state.{key}", "chars": len(json.dumps(world[key], ensure_ascii=False))})
 
     task, steps, events = None, [], []
-    turn_model, turn_order, prompts, saw_items = {}, [], [], False
+    turn_model, turn_numbers, prompts, saw_items = {}, {}, [], False
     pending, open_call = new_step(), None
     for x in rows:
         p = x.get("payload") or {}
@@ -236,9 +236,8 @@ def parse_codex(rows, r):
         elif t == "token_usage_record":
             u = p["usage"]
             turn_id = p.get("turn_id")
-            if turn_id not in turn_order:
-                turn_order.append(turn_id)
-            steps.append({"t_abs": ts(x["timestamp"]), "turn": turn_order.index(turn_id) + 1,
+            turn_number = turn_numbers.setdefault(turn_id, len(turn_numbers) + 1)
+            steps.append({"t_abs": ts(x["timestamp"]), "turn": turn_number,
                           "model": turn_model.get(turn_id, model),
                           "input": u["input_tokens"], "cached": u["cached_input_tokens"],
                           "write_5m": 0, "write_1h": 0, "output": u["output_tokens"],
