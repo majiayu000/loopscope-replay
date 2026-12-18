@@ -8,6 +8,7 @@ import html
 import json
 import re
 import shlex
+from functools import lru_cache
 from pathlib import Path
 
 ASSET = Path(__file__).resolve().parent.parent / "assets" / "player.html"
@@ -87,8 +88,9 @@ def story(art, zh):
     return f'<div class="story">{"".join(rows)}</div>' if rows else ""
 
 
-def phase_facts(run, a, b):
+def phase_facts(run, a, b, classify=None):
     """Evidence for a stage, computed from the log rather than written by the agent."""
+    classify = runs_tests if classify is None else classify
     commands = failed = tests = unknown = 0
     last_failed = False
     edits = set()
@@ -103,7 +105,7 @@ def phase_facts(run, a, b):
                 last_failed = code not in (0, None)
                 failed += last_failed
                 unknown += code is None
-                tests += runs_tests(command["cmd"])
+                tests += classify(command["cmd"])
     return {"commands": commands, "edits": len(edits), "failed": failed, "tests": tests,
             "last_failed": last_failed, "unknown": unknown}
 
@@ -140,8 +142,9 @@ def runs_tests(command):
     return True
 
 
-def test_recap(run):
+def test_recap(run, classify=None):
     """Link observed steps only. Identical command text does not imply identical coverage."""
+    classify = runs_tests if classify is None else classify
     tests, edits = [], []
     for step in run["steps"]:
         number = step["step"]
@@ -149,7 +152,7 @@ def test_recap(run):
             edits.append(number)
         for call in step["calls"]:
             for m in call["commands"]:
-                if runs_tests(m["cmd"]):
+                if classify(m["cmd"]):
                     tests.append((number, m["cmd"].strip(), m["exit_code"]))
 
     # A step may contain parallel commands. Only use distinct, strictly later
@@ -184,12 +187,12 @@ def test_recap(run):
     return {"points": points, "state": state}
 
 
-def flow(art, run, zh):
+def flow(art, run, zh, classify=None):
     phases = art.get("phases", [])
     if not phases:
         return ""
     cards = []
-    facts = [phase_facts(run, *ph["steps"]) for ph in phases]
+    facts = [phase_facts(run, *ph["steps"], classify=classify) for ph in phases]
     last_active = max((i for i, f in enumerate(facts) if f["commands"]), default=-1)
     for i, (ph, f) in enumerate(zip(phases, facts)):
         a, b = ph["steps"]
@@ -261,6 +264,8 @@ def main():
     if art.get("draft", True):
         head.append('<meta name="draft" content="true">')
     page = ASSET.read_text(encoding="utf-8")
+    # Classifications are shared by phase cards, recap and player metadata.
+    classify = lru_cache(maxsize=256)(runs_tests)
     slots = {
         "__LANG__": html.escape(art.get("lang", "zh-CN")),
         "__HEAD__": "\n".join(head),
@@ -271,7 +276,7 @@ def main():
         "__TITLE__": inline(art["title"]),
         "__LEDE__": inline(art.get("headline") or art.get("lede", "")),
         "__STORY__": story(art, zh),
-        "__FLOW__": flow(art, run, zh),
+        "__FLOW__": flow(art, run, zh, classify),
         "__APPENDIX__": "用量与费用" if zh else "Usage and cost",
         "__UNCERTAIN__": uncertain(art, zh),
         "__BEFORE__": sections(art.get("before", [])),
@@ -281,10 +286,10 @@ def main():
         "__RUN_JSON__": script_json(run),
         "__ARTICLE_JSON__": script_json({k: art.get(k, default) for k, default in
                                          (("steps", {}), ("labels", {}), ("phases", []))}),
-        "__RECAP__": script_json(test_recap(run)),
+        "__RECAP__": script_json(test_recap(run, classify)),
         "__TESTS__": script_json([[s["step"], cmd["exit_code"]] for s in run["steps"]
                                   for call in s["calls"] for cmd in call["commands"]
-                                  if runs_tests(cmd["cmd"])]),
+                                  if classify(cmd["cmd"])]),
     }
     # Substitute the template once. Log text can contain literal __NAME__ tokens.
     pattern = re.compile(r"__[A-Z_]+__")
