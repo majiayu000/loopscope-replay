@@ -29,6 +29,21 @@ def sections(items):
     return "\n".join(out)
 
 
+def duplicate_widgets(art):
+    """Report repeated panels, whose player elements use unique HTML IDs."""
+    first = {}
+    for part in ("before", "after"):
+        for i, sec in enumerate(art.get(part, [])):
+            widget = sec.get("widget")
+            if not isinstance(widget, str) or widget not in WIDGETS:
+                continue
+            where = f"{part}[{i}].widget"
+            if widget in first:
+                yield f"{where}: {widget!r} already used at {first[widget]}"
+            else:
+                first[widget] = where
+
+
 def story(art, zh):
     sm = art.get("summary") or {}
     labels = [("task", "这次的任务" if zh else "The task"), ("result", "结果" if zh else "Result"),
@@ -176,6 +191,9 @@ def main():
     art = json.loads(Path(args.article).read_text(encoding="utf-8-sig"))
     require_clean(run, "run.json")
     require_clean(art, "article.json")
+    repeated = list(duplicate_widgets(art))
+    if repeated:
+        raise SystemExit("\n".join(repeated))
     zh = art.get("lang", "zh-CN").startswith("zh")
     require_titles(art)
     head = [f"<title>{html.escape(art['title'])}</title>",
