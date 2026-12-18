@@ -15,6 +15,11 @@ ASSET = Path(__file__).resolve().parent.parent / "assets" / "player.html"
 WIDGETS = {"context": '<div class="bars" id="context-bars"></div>', "costs": '<table id="cost-table"></table>'}
 
 
+def is_chinese_language(lang):
+    """Select Chinese for the case-insensitive primary subtag."""
+    return lang.partition("-")[0].lower() == "zh"
+
+
 def inline_code_delimiters(text):
     """Yield the opening and closing matches of each rendered code span."""
     delimiters = list(re.finditer(r"`+", text))
@@ -254,7 +259,7 @@ def main():
     problems = list(widget_problems(art))
     if problems:
         raise SystemExit("\n".join(problems))
-    zh = art.get("lang", "zh-CN").startswith("zh")
+    zh = is_chinese_language(art.get("lang", "zh-CN"))
     require_titles(art)
     head = [f"<title>{html.escape(art['title'])}</title>",
             f'<meta name="date" content="{html.escape(art["date"])}">',

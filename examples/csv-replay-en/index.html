@@ -310,7 +310,7 @@ dialog canvas{width:100%;display:block;margin:16px 0;border-radius:12px}
 (() => {
   const run = JSON.parse(document.getElementById('run-data').textContent);
   const art = JSON.parse(document.getElementById('article-data').textContent);
-  const zh = (document.documentElement.lang || '').startsWith('zh');
+  const zh = (document.documentElement.lang || '').split('-', 1)[0].toLowerCase() === 'zh';
   const claude = run.agent === 'Claude Code';
   const T = zh ? {
     sec: '秒', min: '分钟', hour: '小时', duration: '从开始到交付', active: '实际工作时长', activeTurns: n => `实际工作时长 · 共 ${n} 轮`, calls: '次模型调用', hit: '输入 token 命中缓存', est: '按公开价估算',

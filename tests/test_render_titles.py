@@ -1,5 +1,8 @@
 """Every rendered page and stage needs a visible title."""
 import json
+import re
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -46,6 +49,37 @@ class RenderTitles(unittest.TestCase):
         page = self.output.read_text(encoding="utf-8")
         self.assertIn("<title>  CSV &amp; 表格  </title>", page)
         self.assertIn("<strong>检查 <code>CSV</code></strong>", page)
+
+    def test_chinese_language_tag_case_is_shared_by_renderer_and_checker(self):
+        for lang, chinese in (("ZH-hant", True), ("zh-CN", True), ("en-US", False)):
+            with self.subTest(lang=lang):
+                story = article(steps={})
+                story["lang"] = lang
+                story["headline"] = "A" * 61
+                rendered = self.render(story)
+                self.assertEqual(rendered.returncode, 0, rendered.stderr)
+                page = self.output.read_text(encoding="utf-8")
+                self.assertIn(f'<html lang="{lang}">', page)
+                self.assertIn("模拟演示" if chinese else "Synthetic demo", page)
+                checked = run("check.py", self.log, self.story)
+                self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+                self.assertEqual("warning: headline:" in checked.stdout, chinese)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is needed to evaluate player JavaScript")
+    def test_player_matches_the_rendered_language_tag(self):
+        for lang, chinese in (("ZH-hant", True), ("zh-CN", True), ("en-US", False)):
+            with self.subTest(lang=lang):
+                story = article(steps={})
+                story["lang"] = lang
+                rendered = self.render(story)
+                self.assertEqual(rendered.returncode, 0, rendered.stderr)
+                page = self.output.read_text(encoding="utf-8")
+                tag = re.search(r'<html lang="([^"]+)">', page)[1]
+                expression = re.search(r"^  const zh = (.+);$", page, re.MULTILINE)[1]
+                script = ("const document = {documentElement: {lang: process.argv[1]}}; "
+                          f"console.log(JSON.stringify({expression}));")
+                got = subprocess.check_output(["node", "-e", script, tag], text=True)
+                self.assertEqual(json.loads(got), chinese)
 
     def test_inline_code_keeps_literal_ticks_and_escapes_text(self):
         story = article(title="Literal delimiter", steps={})
