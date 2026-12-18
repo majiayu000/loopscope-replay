@@ -25,15 +25,22 @@ RUNNING_S = 600
 def head_lines(path, n=400, limit=3_000_000, stop=None):
     """Parse lines from the start, until `stop(record)` is true or the limits are hit.
     Codex writes its whole system prompt before the first user message."""
-    out, read = [], 0
+    out, remaining = [], limit
     with open(path, "rb") as f:
-        for line in f:
-            read += len(line)
+        while remaining > 0 and len(out) < n:
+            # One extra byte distinguishes an exact EOF from a cut-off row.
+            line = f.readline(remaining + 1)
+            if not line or len(line) > remaining:
+                break
+            remaining -= len(line)
             try:
-                out.append(json.loads(line))
+                record = json.loads(line)
             except ValueError:
                 continue
-            if (stop and stop(out[-1])) or len(out) >= n or read >= limit:
+            if not isinstance(record, dict):
+                continue
+            out.append(record)
+            if stop and stop(record):
                 break
     return out
 
@@ -45,24 +52,38 @@ def is_codex_prompt(x):
 
 
 def tail_lines(path, limit=120_000):
-    size = os.path.getsize(path)
+    start = max(0, os.path.getsize(path) - limit)
     with open(path, "rb") as f:
-        f.seek(max(0, size - limit))
-        chunk = f.read()
+        partial = False
+        if start:
+            f.seek(start - 1)
+            partial = f.read(1) != b"\n"
+        chunk = f.read(limit)
     out = []
-    for line in chunk.splitlines()[1 if size > limit else 0:]:
+    for line in chunk.splitlines()[1 if partial else 0:]:
         try:
-            out.append(json.loads(line))
+            record = json.loads(line)
         except ValueError:
-            pass
+            continue
+        if isinstance(record, dict):
+            out.append(record)
     return out
 
 
-def count(path, needle):
+def count_usage_records(path):
     n = 0
     with open(path, "rb") as f:
         for line in f:
-            n += needle in line
+            # Most lines cannot contain this type. Include Unicode escapes in
+            # the prefilter so equivalent JSON spellings still count.
+            if b'"token_usage_record"' not in line and b"\\u" not in line:
+                continue
+            try:
+                record = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(record, dict) and record.get("type") == "token_usage_record":
+                n += 1
     return n
 
 
@@ -85,7 +106,7 @@ def codex(path):
     last_end = max((i for i, k in enumerate(kinds) if k in ("task_complete", "turn_aborted")), default=-1)
     finished = last_end > last_start if (last_start >= 0 or last_end >= 0) else False
     return {"agent": "codex", "cwd": meta.get("cwd"), "started": meta.get("timestamp") or (head[0].get("timestamp") if head else None),
-            "prompt": prompt, "calls": count(path, b'"token_usage_record"'), "finished": finished, "automated": automated}
+            "prompt": prompt, "calls": None, "finished": finished, "automated": automated}
 
 
 def claude(path):
@@ -125,9 +146,16 @@ def main():
         if a.all:
             files += [("claude", p) for p in root.glob("*/*/subagents/*.jsonl")]
     # A copied set of logs can share an mtime. Never let filesystem order decide the cutoff.
-    files.sort(key=lambda t: (-t[1].stat().st_mtime_ns, t[0], str(t[1])))
-    now, rows = time.time(), []
+    stamped = []
     for kind, path in files:
+        try:
+            stamp = path.stat()
+        except OSError:
+            continue
+        stamped.append((kind, path, stamp))
+    stamped.sort(key=lambda t: (-t[2].st_mtime_ns, t[0], str(t[1])))
+    now, rows = time.time(), []
+    for kind, path, stamp in stamped:
         try:
             info = codex(path) if kind == "codex" else claude(path)
         except OSError:
@@ -136,9 +164,14 @@ def main():
             continue
         if want and not (info["cwd"] and Path(os.path.realpath(info["cwd"])).is_relative_to(want)):
             continue
-        idle = now - path.stat().st_mtime
+        if kind == "codex":
+            try:
+                info["calls"] = count_usage_records(path)
+            except OSError:
+                continue
+        idle = now - stamp.st_mtime
         info["status"] = "finished" if info["finished"] else "running" if idle < RUNNING_S else "unfinished"
-        info["last_write"] = time.strftime("%m-%d %H:%M", time.localtime(path.stat().st_mtime))
+        info["last_write"] = time.strftime("%m-%d %H:%M", time.localtime(stamp.st_mtime))
         info["path"] = str(path)
         info["prompt"] = "[hidden]" if SECRET.search(info["prompt"]) else " ".join(info["prompt"].split())[:80]
         rows.append(info)
@@ -148,6 +181,8 @@ def main():
         # The JSON interface is UTF-8 even when stdout inherits an ASCII locale.
         sys.stdout.buffer.write((json.dumps(rows, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
         return
+    # Match the JSON interface under inherited ASCII locales as well.
+    sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
     for i, r in enumerate(rows, 1):
         calls = f"{r['calls']} calls" if r["calls"] is not None else ""
         print(f"{i:2}. [{r['status']:10}] {r['agent']:6} last {r['last_write']}  {Path(r['cwd'] or '?').name:20} {calls:>9}  {r['prompt']}")

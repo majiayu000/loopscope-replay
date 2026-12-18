@@ -36,6 +36,11 @@ class RecapTests(unittest.TestCase):
         self.assertEqual(review({"pytest": 1}, {"pytest": None})["state"], "unknown")
         self.assertEqual(review({"edit": True}, {"pytest": None})["state"], "unknown")
 
+    def test_nextest_run_and_its_alias_are_execution(self):
+        for cmd in ("cargo nextest run -p parser", "cargo nextest r -p parser"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(review({cmd: 1}, {cmd: 0})["state"], "repeat")
+
     def test_later_edit_invalidates_old_result(self):
         recap = review({"pytest": 1}, {"edit": True}, {"pytest": 0}, {"edit": True})
         self.assertEqual(recap["state"], "unverified")
