@@ -13,12 +13,11 @@ ASSET = Path(__file__).resolve().parent.parent / "assets" / "player.html"
 WIDGETS = {"context": '<div class="bars" id="context-bars"></div>', "costs": '<table id="cost-table"></table>'}
 
 
-def inline(text):
-    """Escape HTML and convert matching backtick runs to inline code."""
-    safe = html.escape(text, quote=False)
-    delimiters = list(re.finditer(r"`+", safe))
+def inline_code_delimiters(text):
+    """Yield the opening and closing matches of each rendered code span."""
+    delimiters = list(re.finditer(r"`+", text))
     if len(delimiters) < 2:
-        return safe
+        return
     # Index the nearest same-length closing delimiter without rescanning text
     # after every unmatched opening run.
     nearest = {}
@@ -26,16 +25,26 @@ def inline(text):
     for i in range(len(delimiters) - 1, -1, -1):
         width = delimiters[i].end() - delimiters[i].start()
         closing[i], nearest[width] = nearest.get(width), i
-    pieces, cursor, i = [], 0, 0
+    i = 0
     while i < len(delimiters):
         j = closing[i]
         if j is None:
             i += 1
             continue
-        left, right = delimiters[i], delimiters[j]
+        yield delimiters[i], delimiters[j]
+        i = j + 1
+
+
+def inline(text):
+    """Escape HTML and convert matching backtick runs to inline code."""
+    safe = html.escape(text, quote=False)
+    pieces, cursor = [], 0
+    for left, right in inline_code_delimiters(safe):
         pieces.extend((safe[cursor:left.start()], "<code>",
                        safe[left.end():right.start()], "</code>"))
-        cursor, i = right.end(), j + 1
+        cursor = right.end()
+    if not pieces:
+        return safe
     pieces.append(safe[cursor:])
     return "".join(pieces)
 
