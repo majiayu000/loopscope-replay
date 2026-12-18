@@ -284,10 +284,14 @@ def parse_codex(rows, r):
 
 
 def edit(r, path, change, diff):
+    added = removed = 0
+    for line in diff.splitlines():
+        if line.startswith("+") and not line.startswith("+++"):
+            added += 1
+        elif line.startswith("-") and not line.startswith("---"):
+            removed += 1
     return {
-        "path": r.path(path), "change": change,
-        "added": sum(1 for l in diff.splitlines() if l.startswith("+") and not l.startswith("+++")),
-        "removed": sum(1 for l in diff.splitlines() if l.startswith("-") and not l.startswith("---")),
+        "path": r.path(path), "change": change, "added": added, "removed": removed,
         "diff": r.clean(preview(diff, 30, 4), "diff"),
     }
 
