@@ -15,3 +15,12 @@ class CollectionEvidenceTests(unittest.TestCase):
                     "pytest -- --collect-only", "python -m unittest -q"):
             with self.subTest(cmd=cmd):
                 self.assertEqual(review({"edit": True}, {cmd: 0})["state"], "test")
+
+    def test_pytest_information_does_not_verify_an_edit(self):
+        for cmd in ("pytest --help", "python3 -m pytest -h", "pytest --version",
+                    "pytest --fixtures", "pytest --markers"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(review({"edit": True}, {cmd: 0})["state"], "unverified")
+        self.assertEqual(
+            review({"edit": True}, {"pytest -- --help": 0})["state"], "test"
+        )

@@ -126,7 +126,10 @@ TEST_CMD = re.compile(
 )
 
 
-PYTEST_COLLECTION_OPTIONS = {"--collect-only", "--collectonly", "--co"}
+PYTEST_NONRUN_OPTIONS = {
+    "--collect-only", "--collectonly", "--co",
+    "-h", "--help", "--version", "--fixtures", "--fixtures-per-test", "--markers",
+}
 
 
 def runs_tests(command):
@@ -135,12 +138,12 @@ def runs_tests(command):
         return False
     if match["runner"].endswith("pytest"):
         args = command[match.end("runner"):]
-        if any(option in args for option in PYTEST_COLLECTION_OPTIONS):
+        if any(option in args for option in PYTEST_NONRUN_OPTIONS):
             try:
                 for arg in shlex.split(args):
                     if arg == "--":
                         break
-                    if arg in PYTEST_COLLECTION_OPTIONS:
+                    if arg in PYTEST_NONRUN_OPTIONS:
                         return False
             except ValueError:
                 return False
