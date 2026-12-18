@@ -46,3 +46,13 @@ class RenderTitles(unittest.TestCase):
         page = self.output.read_text(encoding="utf-8")
         self.assertIn("<title>  CSV &amp; 表格  </title>", page)
         self.assertIn("<strong>检查 <code>CSV</code></strong>", page)
+
+    def test_inline_code_keeps_literal_ticks_and_escapes_text(self):
+        story = article(title="Literal delimiter", steps={})
+        story["phases"][1]["title"] = "Compare ``a`b & <end>`` with `plain`"
+        story["headline"] = "Unmatched ``` then `plain`"
+        result = self.render(story)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        page = self.output.read_text(encoding="utf-8")
+        self.assertIn("<strong>Compare <code>a`b &amp; &lt;end&gt;</code> with <code>plain</code></strong>", page)
+        self.assertIn("Unmatched ``` then <code>plain</code>", page)
