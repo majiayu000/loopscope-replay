@@ -62,5 +62,35 @@ class TurnAggregation(unittest.TestCase):
         self.assertLessEqual(steps.visits, 36 * len(steps))
 
 
+class CountedTurnId(str):
+    comparisons = 0
+    __hash__ = str.__hash__
+
+    def __eq__(self, other):
+        type(self).comparisons += 1
+        return super().__eq__(other)
+
+
+class CodexTurnNumbering(unittest.TestCase):
+    def test_parse_indexes_first_seen_turns_without_rescanning(self):
+        distinct = 256
+        stamp = "2026-01-01T00:00:00Z"
+        ids = ([CountedTurnId(f"id-{n}") for n in range(distinct)] + [None]
+               + [CountedTurnId(f"id-{n}") for n in reversed(range(distinct))]
+               + [None])
+        rows = [{"type": "session_meta", "timestamp": stamp, "payload": {}}]
+        rows += [{"type": "token_usage_record", "timestamp": stamp,
+                  "payload": {"turn_id": turn_id, "usage": {
+                      "input_tokens": 3, "cached_input_tokens": 0,
+                      "output_tokens": 1, "reasoning_output_tokens": 0,
+                  }}} for turn_id in ids]
+        CountedTurnId.comparisons = 0
+        parsed = extract.parse_codex(rows, extract.Redactor("/repo", "/fictional/home"))
+        expected = (list(range(1, distinct + 2)) + list(range(distinct, 0, -1))
+                    + [distinct + 1])
+        self.assertEqual([step["turn"] for step in parsed["steps"]], expected)
+        self.assertLessEqual(CountedTurnId.comparisons, 8 * len(ids))
+
+
 if __name__ == "__main__":
     unittest.main()
