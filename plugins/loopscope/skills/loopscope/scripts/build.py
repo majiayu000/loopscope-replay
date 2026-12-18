@@ -14,8 +14,30 @@ WIDGETS = {"context": '<div class="bars" id="context-bars"></div>', "costs": '<t
 
 
 def inline(text):
-    """Escape HTML, then turn `code` spans into <code>."""
-    return re.sub(r"`([^`]+)`", r"<code>\1</code>", html.escape(text, quote=False))
+    """Escape HTML and convert matching backtick runs to inline code."""
+    safe = html.escape(text, quote=False)
+    delimiters = list(re.finditer(r"`+", safe))
+    if len(delimiters) < 2:
+        return safe
+    # Index the nearest same-length closing delimiter without rescanning text
+    # after every unmatched opening run.
+    nearest = {}
+    closing = [None] * len(delimiters)
+    for i in range(len(delimiters) - 1, -1, -1):
+        width = delimiters[i].end() - delimiters[i].start()
+        closing[i], nearest[width] = nearest.get(width), i
+    pieces, cursor, i = [], 0, 0
+    while i < len(delimiters):
+        j = closing[i]
+        if j is None:
+            i += 1
+            continue
+        left, right = delimiters[i], delimiters[j]
+        pieces.extend((safe[cursor:left.start()], "<code>",
+                       safe[left.end():right.start()], "</code>"))
+        cursor, i = right.end(), j + 1
+    pieces.append(safe[cursor:])
+    return "".join(pieces)
 
 
 def sections(items):
