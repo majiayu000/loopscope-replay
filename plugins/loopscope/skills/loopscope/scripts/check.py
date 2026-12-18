@@ -8,7 +8,8 @@ Usage: python3 check.py RUN.json ARTICLE.json
    Small counts (<= 20) and numbers inside `code` spans are exempt.
 2. No local paths, emails or secret-looking strings, in the article or in run.json.
 3. Every step note refers to a step that exists (missing notes are only reported).
-4. A headline, a plain summary (task, result) and 2-6 ordered stages exist, without jargon.
+4. A headline, a plain summary (task, result) and ordered stages exist, without jargon.
+   One-step replays use one stage; longer replays use 2-6 stages.
 5. Text budgets (warnings only): short headline, summary, stage and step titles; at most 5 uncertain items.
 Exits non-zero and lists each problem with its location.
 """
@@ -17,10 +18,17 @@ import re
 import sys
 from pathlib import Path
 
+from build import duplicate_widgets
 from privacy import require_clean
 
 NUMBER = re.compile(r"(?<![\w.])\$?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(?![\w.]*\.\d)")
 JARGON = re.compile(r"(?i)\b(tokens?|cache[ds]?|caching|reasoning|prefix|rollout|run\.json)\b|缓存|推理|前缀|上下文窗口")
+
+
+def evidence_numbers(text):
+    # Han prose often has no spaces around counts. Keep match offsets intact
+    # and retain the existing boundaries for identifiers like Python312.
+    return NUMBER.finditer(re.sub(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]", " ", text))
 
 
 def numbers_in(value, found):
@@ -29,7 +37,7 @@ def numbers_in(value, found):
     if isinstance(value, (int, float)):
         found.add(float(value))
     elif isinstance(value, str):
-        for m in NUMBER.finditer(value):
+        for m in evidence_numbers(value):
             found.add(float(m.group(1).replace(",", "") + ("." + m.group(2) if m.group(2) else "")))
     elif isinstance(value, dict):
         for v in value.values():
@@ -83,7 +91,7 @@ def main():
     allowed = set()
     numbers_in(run, allowed)
     numbers_in(article.get("date", ""), allowed)
-    problems = []
+    problems = list(duplicate_widgets(article))
     # Facts from outside the log (a PR number, a later re-run) must name their source.
     for i, fact in enumerate(article.get("external", [])):
         if not fact.get("source"):
@@ -93,7 +101,7 @@ def main():
     for where, text in texts(article):
         for m in re.finditer(r"\$\d+\.\d{4,}", text):
             problems.append(f"{where}: {m.group(0)!r} is too precise; round money to two or three significant digits")
-        for m in NUMBER.finditer(re.sub(r"`[^`]*`", "", text)):
+        for m in evidence_numbers(re.sub(r"`[^`]*`", "", text)):
             whole, frac = m.group(1).replace(",", ""), m.group(2)
             x = float(whole + ("." + frac if frac else ""))
             if not frac and x <= 20:
@@ -102,6 +110,7 @@ def main():
                 start = max(0, m.start() - 20)
                 problems.append(f"{where}: {m.group(0)!r} not found in run.json (…{text[start:m.end() + 20]}…)")
     steps = {str(s["step"]) for s in run["steps"]}
+    covered = set()
     for step in article.get("steps", {}):
         if step not in steps:
             problems.append(f"steps.{step}: no such step in run.json")
@@ -113,7 +122,10 @@ def main():
         if not summary.get(key):
             problems.append(f"summary.{key}: missing; say in one plain sentence what the agent was asked to do and what came of it")
     phases = article.get("phases", [])
-    if not 2 <= len(phases) <= 6:
+    if len(run["steps"]) == 1:
+        if len(phases) != 1:
+            problems.append(f"phases: {len(phases)} given; use one stage for a one-step replay")
+    elif not 2 <= len(phases) <= 6:
         problems.append(f"phases: {len(phases)} given; group the steps into 2 to 6 stages")
     last = 0
     for i, ph in enumerate(phases):
@@ -126,7 +138,13 @@ def main():
             problems.append(f"phases[{i}].steps: {rng} is not a valid step range")
         elif a <= last:
             problems.append(f"phases[{i}].steps: {rng} overlaps or goes back before the previous stage")
+        else:
+            covered.update(str(s["step"]) for s in run["steps"] if a <= s["step"] <= b)
         last = max(last, b)
+    # Notes are optional, but phase evidence must account for every observed step.
+    uncovered = sorted(steps - covered, key=int)
+    if uncovered:
+        problems.append(f"phases: uncovered steps: {', '.join(uncovered)}")
     for where, text in [("headline", article.get("headline", ""))] + [(f"summary.{k}", v) for k, v in summary.items()] + \
             [(f"phases[{i}].{k}", ph.get(k, "")) for i, ph in enumerate(phases) for k in ("title", "body")]:
         hit = JARGON.search(text)

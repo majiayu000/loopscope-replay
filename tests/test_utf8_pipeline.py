@@ -50,6 +50,9 @@ class UnicodePipeline(unittest.TestCase):
                 invoke("check.py", report, notes)
                 invoke("build.py", report, notes, "-o", html)
                 selected, = json.loads(invoke("sessions.py", "--json", "--agent", "claude"))
+                listing = invoke("sessions.py", "--agent", "claude").decode("utf-8")
+                self.assertIn("核对 café 的两行文字", listing)
+                self.assertIn(str(src), listing)
                 document = html.read_text(encoding="utf-8")
                 payload = document.split('id="run-data" type="application/json">')[1].split("</script>")[0]
                 self.assertEqual(json.loads(payload), json.loads(report.read_bytes()))

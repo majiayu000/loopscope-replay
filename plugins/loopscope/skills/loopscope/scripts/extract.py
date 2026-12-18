@@ -162,8 +162,9 @@ def parse_codex(rows, r):
             context.append({"label": f"world_state.{key}", "chars": len(json.dumps(world[key], ensure_ascii=False))})
 
     task, steps, events = None, [], []
-    turn_model, turn_order, prompts, saw_items = {}, [], [], False
+    turn_model, turn_numbers, prompts, saw_items = {}, {}, [], False
     pending, open_call = new_step(), None
+    awaiting_output = {}
     for x in rows:
         p = x.get("payload") or {}
         t, pt = x["type"], p.get("type")
@@ -191,14 +192,25 @@ def parse_codex(rows, r):
             pending["reasoning_blocks"] += 1
         elif t == "response_item" and pt == "message" and p.get("role") == "assistant":
             pending["messages"].append(r.clean("".join(c.get("text", "") for c in p["content"]), "assistant message"))
-        elif t == "response_item" and pt in ("custom_tool_call_output", "function_call_output") and open_call is not None:
+        elif t == "response_item" and pt in ("custom_tool_call_output", "function_call_output"):
+            # Parallel calls can finish in either order. Older outputs without an
+            # ID are only attributable when one invocation is outstanding.
+            call_id = p.get("call_id")
+            if call_id is None:
+                call = awaiting_output.popitem()[1] if len(awaiting_output) == 1 else None
+            else:
+                call = awaiting_output.pop(call_id, None) if isinstance(call_id, str) else None
+            if call is None:
+                continue
             text = "".join(c.get("text", "") for c in p.get("output", []) if isinstance(c, dict)) \
                 if isinstance(p.get("output"), list) else str(p.get("output", ""))
             cut = re.search(r"original token count: (\d+)", text)
             if cut:
-                open_call["truncated_from_tokens"] = int(cut.group(1))
+                call["truncated_from_tokens"] = int(cut.group(1))
         elif t == "response_item" and pt in ("custom_tool_call", "function_call"):
             open_call = new_call(p.get("name"))
+            call_id = p.get("call_id")
+            awaiting_output[call_id if isinstance(call_id, str) else object()] = open_call
             # exec scripts may call tools other than exec_command; keep their names.
             for name, call_args in re.findall(r"tools\.(\w+)\((\{.*?\})\)", p.get("input") or "", re.S):
                 if name == "write_stdin":
@@ -236,9 +248,8 @@ def parse_codex(rows, r):
         elif t == "token_usage_record":
             u = p["usage"]
             turn_id = p.get("turn_id")
-            if turn_id not in turn_order:
-                turn_order.append(turn_id)
-            steps.append({"t_abs": ts(x["timestamp"]), "turn": turn_order.index(turn_id) + 1,
+            turn_number = turn_numbers.setdefault(turn_id, len(turn_numbers) + 1)
+            steps.append({"t_abs": ts(x["timestamp"]), "turn": turn_number,
                           "model": turn_model.get(turn_id, model),
                           "input": u["input_tokens"], "cached": u["cached_input_tokens"],
                           "write_5m": 0, "write_1h": 0, "output": u["output_tokens"],
@@ -247,13 +258,13 @@ def parse_codex(rows, r):
     if steps and (pending["messages"] or pending["calls"]):
         steps[-1]["messages"] += pending["messages"]
         steps[-1]["calls"] += pending["calls"]
-    active, open_at = 0.0, None
+    active, open_at = None, None
     for x in rows:
         kind = (x.get("payload") or {}).get("type") if x["type"] == "event_msg" else None
         if kind == "task_started":
             open_at = ts(x["timestamp"])
         elif kind in ("task_complete", "turn_aborted") and open_at is not None:
-            active += ts(x["timestamp"]) - open_at
+            active = (0.0 if active is None else active) + (ts(x["timestamp"]) - open_at)
             open_at = None
     kinds = [(x.get("payload") or {}).get("type") for x in rows if x["type"] == "event_msg"]
     starts_ = [i for i, k in enumerate(kinds) if k == "task_started"]
@@ -265,7 +276,7 @@ def parse_codex(rows, r):
         "agent": "Codex CLI", "agent_version": meta.get("cli_version"), "originator": meta.get("originator"),
         "model": model, "context_window": (start.get("payload") or {}).get("model_context_window"),
         "last_ts": max((ts(x["timestamp"]) for x in rows if x.get("timestamp")), default=None),
-        "t0": t0, "end": end, "active_s": active or None, "finished": finished, "automated":
+        "t0": t0, "end": end, "active_s": active, "finished": finished, "automated":
             meta.get("originator") == "codex_exec" or isinstance(meta.get("source"), dict),
         "task": task, "prompts": prompts, "context": context, "steps": steps,
         "events": events, "long_gap_s": 1800,  # OpenAI: GPT-5.6+ cached prefixes stay reusable 30 min after last use
@@ -288,6 +299,19 @@ def text_of(content):
     if isinstance(content, list):
         return "\n".join(c.get("text", "") for c in content if isinstance(c, dict) and c.get("type") == "text")
     return ""
+
+
+def claude_prompt(row):
+    """Share the same request boundary between the picker and the replay."""
+    if row.get("type") != "user" or row.get("isMeta") or row.get("isCompactSummary"):
+        return ""
+    content = (row.get("message") or {}).get("content")
+    if isinstance(content, list) and any(isinstance(c, dict) and c.get("type") == "tool_result" for c in content):
+        return ""
+    text = text_of(content)
+    if not text.strip() or text.lstrip().startswith(("<", "[Request interrupted")):
+        return ""
+    return text
 
 
 def claude_tool(r, block, result, structured):
@@ -361,11 +385,9 @@ def parse_claude(rows, r):
             context.append({"label": f"attachment.{a.get('type', 'unknown')}", "chars": len(json.dumps(a, ensure_ascii=False))})
         elif t == "system" and x.get("subtype") == "compact_boundary":
             events.append({"type": "compaction", "t": ts(x["timestamp"]), "after_step": len(steps)})
-        elif t == "user" and not x.get("isMeta") and not x.get("isCompactSummary"):
-            content = (x.get("message") or {}).get("content")
-            text = text_of(content) if not (isinstance(content, list) and any(
-                isinstance(c, dict) and c.get("type") == "tool_result" for c in content)) else ""
-            if text and not text.lstrip().startswith("<") and not text.startswith("[Request interrupted"):
+        elif t == "user":
+            text = claude_prompt(x)
+            if text:
                 turn += 1
                 turn_start[turn] = ts(x["timestamp"])
                 prompts.append(r.clean(preview(text, 12, 2), "user message"))
@@ -414,9 +436,15 @@ def parse_claude(rows, r):
         # remainder once, after collecting any hourly writes for this response.
         s["write_5m"] = max(s["write_5m"], s.pop("_writes") - s["write_1h"])
         s["input"] = s.pop("fresh_in") + s["cached"] + s["write_5m"] + s["write_1h"]
-    active = 0.0
-    for n, in_turn in turn_bounds(steps):
-        active += in_turn[-1]["t_abs"] - turn_start.get(n, in_turn[0]["t_abs"])
+    active = None
+    for n, (first_step, last_step) in turn_bounds(steps):
+        # A lone response with no recorded request has no interval to measure.
+        start = turn_start.get(n)
+        if start is None:
+            if first_step is last_step:
+                continue
+            start = first_step["t_abs"]
+        active = (0.0 if active is None else active) + (last_step["t_abs"] - start)
     times = [ts(x["timestamp"]) for x in rows if x.get("timestamp")]
     t0 = min([steps[0]["t_abs"]] + list(turn_start.values())) if steps else (min(times) if times else 0)
     for e in events:
@@ -424,7 +452,7 @@ def parse_claude(rows, r):
     return {
         "agent": "Claude Code", "agent_version": version, "originator": first.get("entrypoint"),
         "model": model or "unknown", "context_window": None, "t0": t0, "end": max(times) if times else None,
-        "active_s": round(active, 1) if steps else None, "prompts": prompts, "last_ts": max(times) if times else None,
+        "active_s": active, "prompts": prompts, "last_ts": max(times) if times else None,
         "finished": (lambda last: last.get("type") == "assistant" and (last.get("message") or {}).get("stop_reason") == "end_turn")(
             next((x for x in reversed(rows) if x.get("type") in ("assistant", "user")), {})),
         "automated": first.get("entrypoint") in ("sdk-cli", "sdk-py", "sdk-ts") or bool(first.get("isSidechain")),
@@ -484,11 +512,11 @@ def finish(parsed):
     steps[:] = [{"step": s.pop("step"), **s} for s in steps]
     tot = {k: sum(s[k] for s in steps) for k in ("input", "cached", "fresh", "write_5m", "write_1h", "output", "reasoning")}
     tot["cache_write"] = tot["write_5m"] + tot["write_1h"]
-    end = parsed["end"]
+    end, active = parsed["end"], parsed.get("active_s")
     derived = {
         "steps": len(steps),
-        "duration_s": round(end - t0, 1) if end else None,
-        "active_s": round(parsed["active_s"], 1) if parsed.get("active_s") else None,
+        "duration_s": round(end - t0, 1) if end is not None else None,
+        "active_s": round(active, 1) if active is not None else None,
         "commands": sum(len(c["commands"]) for s in steps for c in s["calls"]),
         "failed_commands": sum(1 for s in steps for c in s["calls"] for m in c["commands"] if m["exit_code"] not in (0, None)),
         "files_edited": len({e["path"] for s in steps for c in s["calls"] for e in c["edits"]}),

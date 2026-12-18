@@ -29,6 +29,21 @@ def sections(items):
     return "\n".join(out)
 
 
+def duplicate_widgets(art):
+    """Report repeated panels, whose player elements use unique HTML IDs."""
+    first = {}
+    for part in ("before", "after"):
+        for i, sec in enumerate(art.get(part, [])):
+            widget = sec.get("widget")
+            if not isinstance(widget, str) or widget not in WIDGETS:
+                continue
+            where = f"{part}[{i}].widget"
+            if widget in first:
+                yield f"{where}: {widget!r} already used at {first[widget]}"
+            else:
+                first[widget] = where
+
+
 def story(art, zh):
     sm = art.get("summary") or {}
     labels = [("task", "这次的任务" if zh else "The task"), ("result", "结果" if zh else "Result"),
@@ -39,20 +54,31 @@ def story(art, zh):
 
 def phase_facts(run, a, b):
     """Evidence for a stage, computed from the log rather than written by the agent."""
-    cmds = [m for s in run["steps"] if a <= s["step"] <= b for c in s["calls"] for m in c["commands"]]
-    edits = {e["path"] for s in run["steps"] if a <= s["step"] <= b for c in s["calls"] for e in c["edits"]}
-    failed = [m for m in cmds if m["exit_code"] not in (0, None)]
-    tests = [m for m in cmds if TEST_CMD.match(m["cmd"])]
-    return {"commands": len(cmds), "edits": len(edits), "failed": len(failed), "tests": len(tests),
-            "last_failed": bool(cmds) and cmds[-1]["exit_code"] not in (0, None),
-            "unknown": sum(m["exit_code"] is None for m in cmds)}
+    commands = failed = tests = unknown = 0
+    last_failed = False
+    edits = set()
+    for step in run["steps"]:
+        if not a <= step["step"] <= b:
+            continue
+        for call in step["calls"]:
+            edits.update(e["path"] for e in call["edits"])
+            for command in call["commands"]:
+                commands += 1
+                code = command["exit_code"]
+                last_failed = code not in (0, None)
+                failed += last_failed
+                unknown += code is None
+                tests += bool(TEST_CMD.match(command["cmd"]))
+    return {"commands": commands, "edits": len(edits), "failed": failed, "tests": tests,
+            "last_failed": last_failed, "unknown": unknown}
 
 
 # Commands that run a test suite, not ones that merely mention a tests/ directory.
+# Nextest also lists and archives tests without executing them.
 # Exclude chained commands whose final exit code may mask the test result.
 TEST_CMD = re.compile(
     r"^\s*(?:cd\s+[^;&|\n]+?\s*&&\s*)?(?:[A-Za-z_]\w*=\S+\s+)*(?:[\w./-]+/)?"
-    r"(?:cargo (?:test|nextest)|pytest|python3? -m (?:pytest|unittest)|go test|"
+    r"(?:cargo (?:test|nextest (?:run|r))|pytest|python3? -m (?:pytest|unittest)|go test|"
     r"(?:npm|pnpm|yarn|bun)(?: run)? test|vitest|jest|playwright test|make test|mvn test|gradle test|rspec|phpunit)"
     r"(?=\s|$)[^;&|\n]*\s*$"
 )
@@ -145,6 +171,15 @@ def script_json(value):
     return json.dumps(value, ensure_ascii=False).replace("<", "\\u003c")
 
 
+def require_titles(art):
+    """Do not publish an empty heading or an unnamed stage button."""
+    fields = [("title", art.get("title"))]
+    fields.extend((f"phases[{i}].title", ph.get("title")) for i, ph in enumerate(art.get("phases", [])))
+    for where, title in fields:
+        if not isinstance(title, str) or not title.strip():
+            raise SystemExit(f"{where}: expected a non-empty title")
+
+
 def main():
     from privacy import require_clean
 
@@ -157,7 +192,11 @@ def main():
     art = json.loads(Path(args.article).read_text(encoding="utf-8-sig"))
     require_clean(run, "run.json")
     require_clean(art, "article.json")
+    repeated = list(duplicate_widgets(art))
+    if repeated:
+        raise SystemExit("\n".join(repeated))
     zh = art.get("lang", "zh-CN").startswith("zh")
+    require_titles(art)
     head = [f"<title>{html.escape(art['title'])}</title>",
             f'<meta name="date" content="{html.escape(art["date"])}">',
             f'<meta name="description" content="{html.escape(art.get("description", ""))}">']
