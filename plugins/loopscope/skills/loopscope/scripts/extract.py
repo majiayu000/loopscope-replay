@@ -247,13 +247,13 @@ def parse_codex(rows, r):
     if steps and (pending["messages"] or pending["calls"]):
         steps[-1]["messages"] += pending["messages"]
         steps[-1]["calls"] += pending["calls"]
-    active, open_at = 0.0, None
+    active, open_at = None, None
     for x in rows:
         kind = (x.get("payload") or {}).get("type") if x["type"] == "event_msg" else None
         if kind == "task_started":
             open_at = ts(x["timestamp"])
         elif kind in ("task_complete", "turn_aborted") and open_at is not None:
-            active += ts(x["timestamp"]) - open_at
+            active = (0.0 if active is None else active) + (ts(x["timestamp"]) - open_at)
             open_at = None
     kinds = [(x.get("payload") or {}).get("type") for x in rows if x["type"] == "event_msg"]
     starts_ = [i for i, k in enumerate(kinds) if k == "task_started"]
@@ -265,7 +265,7 @@ def parse_codex(rows, r):
         "agent": "Codex CLI", "agent_version": meta.get("cli_version"), "originator": meta.get("originator"),
         "model": model, "context_window": (start.get("payload") or {}).get("model_context_window"),
         "last_ts": max((ts(x["timestamp"]) for x in rows if x.get("timestamp")), default=None),
-        "t0": t0, "end": end, "active_s": active or None, "finished": finished, "automated":
+        "t0": t0, "end": end, "active_s": active, "finished": finished, "automated":
             meta.get("originator") == "codex_exec" or isinstance(meta.get("source"), dict),
         "task": task, "prompts": prompts, "context": context, "steps": steps,
         "events": events, "long_gap_s": 1800,  # OpenAI: GPT-5.6+ cached prefixes stay reusable 30 min after last use
@@ -424,9 +424,15 @@ def parse_claude(rows, r):
                     step["calls"].append(claude_tool(r, block, results.get(block.get("id")), structured.get(block.get("id"))))
     for s in steps:
         s.pop("fresh_in", None)
-    active = 0.0
-    for n, in_turn in turn_bounds(steps):
-        active += in_turn[-1]["t_abs"] - turn_start.get(n, in_turn[0]["t_abs"])
+    active = None
+    for n, (first_step, last_step) in turn_bounds(steps):
+        # A lone response with no recorded request has no interval to measure.
+        start = turn_start.get(n)
+        if start is None:
+            if first_step is last_step:
+                continue
+            start = first_step["t_abs"]
+        active = (0.0 if active is None else active) + (last_step["t_abs"] - start)
     times = [ts(x["timestamp"]) for x in rows if x.get("timestamp")]
     t0 = min([steps[0]["t_abs"]] + list(turn_start.values())) if steps else (min(times) if times else 0)
     for e in events:
@@ -434,7 +440,7 @@ def parse_claude(rows, r):
     return {
         "agent": "Claude Code", "agent_version": version, "originator": first.get("entrypoint"),
         "model": model or "unknown", "context_window": None, "t0": t0, "end": max(times) if times else None,
-        "active_s": round(active, 1) if steps else None, "prompts": prompts, "last_ts": max(times) if times else None,
+        "active_s": active, "prompts": prompts, "last_ts": max(times) if times else None,
         "finished": (lambda last: last.get("type") == "assistant" and (last.get("message") or {}).get("stop_reason") == "end_turn")(
             next((x for x in reversed(rows) if x.get("type") in ("assistant", "user")), {})),
         "automated": first.get("entrypoint") in ("sdk-cli", "sdk-py", "sdk-ts") or bool(first.get("isSidechain")),
@@ -494,11 +500,11 @@ def finish(parsed):
     steps[:] = [{"step": s.pop("step"), **s} for s in steps]
     tot = {k: sum(s[k] for s in steps) for k in ("input", "cached", "fresh", "write_5m", "write_1h", "output", "reasoning")}
     tot["cache_write"] = tot["write_5m"] + tot["write_1h"]
-    end = parsed["end"]
+    end, active = parsed["end"], parsed.get("active_s")
     derived = {
         "steps": len(steps),
-        "duration_s": round(end - t0, 1) if end else None,
-        "active_s": round(parsed["active_s"], 1) if parsed.get("active_s") else None,
+        "duration_s": round(end - t0, 1) if end is not None else None,
+        "active_s": round(active, 1) if active is not None else None,
         "commands": sum(len(c["commands"]) for s in steps for c in s["calls"]),
         "failed_commands": sum(1 for s in steps for c in s["calls"] for m in c["commands"] if m["exit_code"] not in (0, None)),
         "files_edited": len({e["path"] for s in steps for c in s["calls"] for e in c["edits"]}),
