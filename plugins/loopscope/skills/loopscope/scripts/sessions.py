@@ -70,11 +70,20 @@ def tail_lines(path, limit=120_000):
     return out
 
 
-def count(path, needle):
+def count_usage_records(path):
     n = 0
     with open(path, "rb") as f:
         for line in f:
-            n += needle in line
+            # Most lines cannot contain this type. Include Unicode escapes in
+            # the prefilter so equivalent JSON spellings still count.
+            if b'"token_usage_record"' not in line and b"\\u" not in line:
+                continue
+            try:
+                record = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(record, dict) and record.get("type") == "token_usage_record":
+                n += 1
     return n
 
 
@@ -157,7 +166,7 @@ def main():
             continue
         if kind == "codex":
             try:
-                info["calls"] = count(path, b'"token_usage_record"')
+                info["calls"] = count_usage_records(path)
             except OSError:
                 continue
         idle = now - stamp.st_mtime

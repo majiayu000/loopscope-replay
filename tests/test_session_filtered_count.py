@@ -26,8 +26,12 @@ class SessionFilteredCount(unittest.TestCase):
                 path = logs / f"rollout-{name}.jsonl"
                 records = [{"type": "session_meta", "payload": {"cwd": cwd}},
                            {"type": "event_msg", "payload": {"type": "user_message", "message": name}},
-                           {"type": "token_usage_record"}, {"type": "token_usage_record"}]
-                path.write_text("".join(json.dumps(row) + "\n" for row in records), encoding="utf-8")
+                           {"type": "token_usage_record"},
+                           {"type": "annotation", "label": "token_usage_record"},
+                           {"type": "event_msg", "payload": {"type": "token_usage_record"}}]
+                path.write_text("".join(json.dumps(row) + "\n" for row in records) +
+                                r'{"type":"token_usage_rec\u006frd"}' + "\n" +
+                                '{"type":"token_usage_record"\n', encoding="utf-8")
                 os.utime(path, (stamp, stamp))
                 counts[path] = 0
 
