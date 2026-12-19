@@ -34,3 +34,13 @@ class InlineEvidence(unittest.TestCase):
         self.assertNotIn("'987' not found", result.stdout)
         self.assertIn("'976' not found", result.stdout)
         self.assertIn("found 976 rows", result.stdout)
+
+    def test_money_precision_ignores_code_but_still_checks_prose(self):
+        literal_only = self.check("The fixture stores `$123.4567` verbatim.")
+        self.assertEqual(literal_only.returncode, 0, literal_only.stdout)
+
+        with_prose = self.check("The fixture stores `$123.4567`; the run cost $456.7891.")
+        self.assertEqual(with_prose.returncode, 1, with_prose.stdout)
+        self.assertNotIn("$123.4567' is too precise", with_prose.stdout)
+        self.assertIn("$456.7891' is too precise", with_prose.stdout)
+        self.assertIn("$456.7891' not found", with_prose.stdout)

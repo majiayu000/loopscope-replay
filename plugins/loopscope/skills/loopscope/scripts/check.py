@@ -111,9 +111,10 @@ def main():
         else:
             numbers_in(fact.get("value"), allowed)
     for where, text in texts(article):
-        for m in re.finditer(r"\$\d+\.\d{4,}", text):
+        prose = mask_inline_code(text)
+        for m in re.finditer(r"\$\d+\.\d{4,}", prose):
             problems.append(f"{where}: {m.group(0)!r} is too precise; round money to two or three significant digits")
-        for m in evidence_numbers(mask_inline_code(text)):
+        for m in evidence_numbers(prose):
             whole, frac = m.group(1).replace(",", ""), m.group(2)
             x = float(whole + ("." + frac if frac else ""))
             if not frac and x <= 20:
