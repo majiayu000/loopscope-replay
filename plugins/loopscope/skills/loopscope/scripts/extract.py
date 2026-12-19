@@ -404,12 +404,14 @@ def parse_claude(rows, r):
             seen_assistant = True
             sid = m.get("id") or x.get("requestId") or x.get("uuid")
             u = m.get("usage") or {}
-            step = by_id.get(sid)
+            # Without a response identifier there is no evidence that two rows are fragments.
+            step = by_id.get(sid) if sid else None
             if step is None:
                 step = {"t_abs": ts(x["timestamp"]), "turn": max(turn, 1), "model": m.get("model"),
                         "input": 0, "cached": 0, "write_5m": 0, "write_1h": 0, "output": 0, "reasoning": 0,
                         "cache_reason": None, **new_step()}
-                by_id[sid] = step
+                if sid:
+                    by_id[sid] = step
                 steps.append(step)
             # Metadata can arrive on later fragments of the same response.
             step["model"] = step["model"] or m.get("model")
