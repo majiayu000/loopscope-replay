@@ -101,10 +101,13 @@ def codex(path):
             prompt = p["message"]
             break
     tail = tail_lines(path)
-    kinds = [(x.get("payload") or {}).get("type") for x in tail if x.get("type") == "event_msg"]
-    last_start = max((i for i, k in enumerate(kinds) if k == "task_started"), default=-1)
-    last_end = max((i for i, k in enumerate(kinds) if k in ("task_complete", "turn_aborted")), default=-1)
-    finished = last_end > last_start if (last_start >= 0 or last_end >= 0) else False
+    last_lifecycle = next(
+        (kind for x in reversed(tail) if x.get("type") == "event_msg"
+         if (kind := (x.get("payload") or {}).get("type")) in
+         ("task_started", "task_complete", "turn_aborted")),
+        None,
+    )
+    finished = last_lifecycle in ("task_complete", "turn_aborted")
     return {"agent": "codex", "cwd": meta.get("cwd"), "started": meta.get("timestamp") or (head[0].get("timestamp") if head else None),
             "prompt": prompt, "calls": None, "finished": finished, "automated": automated}
 
