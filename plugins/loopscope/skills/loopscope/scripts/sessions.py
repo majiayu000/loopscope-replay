@@ -176,7 +176,12 @@ def main():
             continue
         if info["automated"] and not a.all:
             continue
-        if want and not (info["cwd"] and Path(os.path.realpath(info["cwd"])).is_relative_to(want)):
+        # Only text metadata can name a working directory. Keep the session
+        # visible without a directory, but do not match it to a path filter.
+        cwd = info["cwd"]
+        if not isinstance(cwd, str):
+            cwd = info["cwd"] = None
+        if want and not (cwd and Path(os.path.realpath(cwd)).is_relative_to(want)):
             continue
         if kind == "codex":
             try:
