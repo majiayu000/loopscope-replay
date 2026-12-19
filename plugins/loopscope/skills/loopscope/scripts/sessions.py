@@ -128,8 +128,9 @@ def claude(path):
     automated = first.get("entrypoint") in ("sdk-cli", "sdk-py", "sdk-ts") or first.get("isSidechain") or "/subagents/" in str(path)
     prompt = next(filter(None, map(claude_prompt, head)), "")
     tail = tail_lines(path)
-    last = next((x for x in reversed(tail) if x.get("type") in ("assistant", "user")), {})
-    finished = last.get("type") == "assistant" and (last.get("message") or {}).get("stop_reason") == "end_turn"
+    last = next((x for x in reversed(tail) if x.get("type") in ("assistant", "user")
+                 and isinstance(x.get("message"), dict)), {})
+    finished = last.get("type") == "assistant" and last["message"].get("stop_reason") == "end_turn"
     return {"agent": "claude", "cwd": first.get("cwd"), "started": first.get("timestamp"), "prompt": prompt,
             "calls": None, "finished": finished, "automated": bool(automated)}
 
