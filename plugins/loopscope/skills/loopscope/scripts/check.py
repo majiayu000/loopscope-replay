@@ -111,7 +111,8 @@ def main():
         else:
             numbers_in(fact.get("value"), allowed)
     for where, text in texts(article):
-        prose = mask_inline_code(text)
+        # The player tooltip is plain text: backticks are visible there.
+        prose = text if where == "player_title" else mask_inline_code(text)
         for m in re.finditer(r"\$\d+\.\d{4,}", prose):
             problems.append(f"{where}: {m.group(0)!r} is too precise; round money to two or three significant digits")
         for m in evidence_numbers(prose):

@@ -181,6 +181,18 @@ class CheckAndBuild(unittest.TestCase):
         self.assertIn('class="dot retried"', page)       # stage 1 had a failure, the session moved on
         self.assertNotRegex(page, r"https?://(?!github\.com)[^\"'\s]+\.(js|css)")
 
+    def test_player_title_checks_backticked_prices_as_plain_text(self):
+        result, _ = self.check(article(player_title="Estimate `$123.4567`"))
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("player_title: '$123.4567' is too precise", result.stdout)
+        self.assertIn("player_title: '$123.4567' not found", result.stdout)
+
+        control, _ = self.check(article(
+            player_title="Estimate `$1.23`",
+            external=[{"value": 1.23, "source": "fixture"}],
+        ))
+        self.assertEqual(control.returncode, 0, control.stdout)
+
     def test_replay_preserves_template_like_text_and_missing_results(self):
         log = json.loads(self.run_path.read_text())
         text = '</script><b>__TESTS__ __FLOW__</b>'
