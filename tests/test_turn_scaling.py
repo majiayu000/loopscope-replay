@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import tracemalloc
 import unittest
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "plugins/loopscope/skills/loopscope/scripts"
@@ -90,6 +91,38 @@ class CodexTurnNumbering(unittest.TestCase):
                     + [distinct + 1])
         self.assertEqual([step["turn"] for step in parsed["steps"]], expected)
         self.assertLessEqual(CountedTurnId.comparisons, 8 * len(ids))
+
+
+class ClaudeTimestampAggregation(unittest.TestCase):
+    def test_avoids_materializing_a_second_list_of_timestamps(self):
+        stamp = "2026-01-01T00:00:00Z"
+        last = "2026-01-01T00:01:00Z"
+        rows = [{"type": "system", "timestamp": last}] + [
+            {"type": "system", "timestamp": stamp}
+        ] * 20_000 + [{"type": "system"}]
+        redactor = extract.Redactor("/repo", "/fictional/home")
+        tracemalloc.start()
+        try:
+            parsed = extract.parse_claude(rows, redactor)
+            _, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+        self.assertEqual(parsed["t0"], extract.ts(stamp))
+        self.assertEqual(parsed["end"], extract.ts(last))
+        self.assertEqual(parsed["last_ts"], extract.ts(last))
+        # Existing filtering still copies row references; no retained floats per row.
+        self.assertLess(peak, 3 * len(rows) * 8)
+
+    def test_untimed_and_timed_step_controls(self):
+        redactor = extract.Redactor("/repo", "/fictional/home")
+        empty = extract.parse_claude([{"type": "system"}], redactor)
+        self.assertEqual((empty["t0"], empty["end"], empty["last_ts"]), (0, None, None))
+        rows = transcript(2)
+        rows.insert(0, {"type": "system", "timestamp": "2025-12-31T23:59:00Z"})
+        parsed = extract.parse_claude(rows, redactor)
+        self.assertEqual(parsed["t0"], extract.ts(rows[1]["timestamp"]))
+        self.assertEqual(parsed["active_s"], 4)
+        self.assertEqual(parsed["end"], extract.ts(rows[-1]["timestamp"]))
 
 
 if __name__ == "__main__":
