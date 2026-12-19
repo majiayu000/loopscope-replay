@@ -467,7 +467,7 @@ def parse_claude(rows, r):
 
 
 # ---------------------------------------------------------------- shared
-def cache_event(s, prev, nxt, compacted, shared, long_gap):
+def cache_event(s, prev, nxt, compacted, shared, long_gap, pr):
     """shared: tokens cached on the session's first call, i.e. the prefix every session
     shares (system prompt and tool definitions). Hitting only that much means this
     conversation's own cache was gone. Anthropic logs a reason for some misses."""
@@ -484,7 +484,6 @@ def cache_event(s, prev, nxt, compacted, shared, long_gap):
             "long_gap" if gap > long_gap else
             "server_miss" if s["cached"] <= shared + 128 else
             "prefix_changed")
-    pr = price_for(s["model"])
     extra = (expected - s["cached"]) * (pr["fresh"] - pr["cached"]) / 1e6 if pr else None
     return {
         "type": kind,
@@ -502,6 +501,8 @@ def cache_event(s, prev, nxt, compacted, shared, long_gap):
 def finish(parsed):
     steps, events, window = parsed["steps"], parsed["events"], parsed["context_window"]
     t0 = parsed["t0"]
+    models = sorted({s["model"] for s in steps if s["model"]})
+    prices = {m: price_for(m) for m in models}
     for i, s in enumerate(steps):
         s["step"] = i + 1
         s["t"] = round(s.pop("t_abs") - t0, 1)
@@ -509,7 +510,7 @@ def finish(parsed):
         # Claude usage may be absent; explicit zero counters are still measurements.
         fields = s.pop("_usage_fields", None)
         measured = fields is None or {"input_tokens", "output_tokens"} <= fields
-        pr = price_for(s["model"]) if measured else None
+        pr = prices.get(s["model"]) if measured else None
         s["cost_usd"] = None if not pr else (
             (s["fresh"] - s["write_5m"] - s["write_1h"]) * pr["fresh"] + s["cached"] * pr["cached"]
             + s["write_5m"] * pr["write_5m"] + s["write_1h"] * pr["write_1h"] + s["output"] * pr["output"]) / 1e6
@@ -535,13 +536,12 @@ def finish(parsed):
         "context_chars": sum(c["chars"] for c in parsed["context"]),
         "compactions": len(events),
     }
-    models = sorted({s["model"] for s in steps if s["model"]})
     # Only show a session total when every step could be priced.
     priced = bool(steps) and all(s["cost_usd"] is not None for s in steps)
     if priced:
         parts = {"fresh": 0.0, "cache_write": 0.0, "cached": 0.0, "output": 0.0}
         for s in steps:
-            pr = price_for(s["model"])
+            pr = prices[s["model"]]
             parts["fresh"] += (s["fresh"] - s["write_5m"] - s["write_1h"]) * pr["fresh"] / 1e6
             parts["cache_write"] += (s["write_5m"] * pr["write_5m"] + s["write_1h"] * pr["write_1h"]) / 1e6
             parts["cached"] += s["cached"] * pr["cached"] / 1e6
@@ -564,7 +564,8 @@ def finish(parsed):
         s["window_pct"] = round(100 * s["input"] / window, 1) if window else None
         if priced and derived["cost_usd"]["total"]:
             s["cost_pct"] = round(100 * s["cost_usd"] / derived["cost_usd"]["total"], 1)
-        s["cache_event"] = cache_event(s, prev, nxt, s["step"] in compacted_before, shared, parsed["long_gap_s"])
+        s["cache_event"] = cache_event(s, prev, nxt, s["step"] in compacted_before, shared, parsed["long_gap_s"],
+                                       prices.get(s["model"]))
     by_type = {}
     for s in steps:
         if s["cache_event"]:
@@ -582,7 +583,8 @@ def finish(parsed):
     last_event = parsed.get("last_ts") or parsed["end"] or (t0 + steps[-1]["t"] if steps else t0)
     idle = time.time() - last_event
     status = "finished" if parsed.get("finished") else "running" if idle < 600 else "unfinished"
-    main_price = price_for(parsed["model"])
+    main_model = parsed["model"]
+    main_price = prices[main_model] if main_model in prices else price_for(main_model)
     return {
         "schema": 3,
         "agent": parsed["agent"],
@@ -595,7 +597,7 @@ def finish(parsed):
         "model": parsed["model"],
         "context_window": window,
         "price": {"date": PRICE_DATE, "usd_per_mtok": main_price} if main_price else None,
-        "prices": {m: price_for(m) for m in models if price_for(m)},
+        "prices": {m: pr for m, pr in prices.items() if pr},
         "task": parsed["task"],
         "context": parsed["context"],
         "derived": derived,
