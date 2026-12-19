@@ -319,6 +319,13 @@ def claude_prompt(row):
     return text
 
 
+def claude_finished(rows):
+    """Use the last well-formed conversation message as the completion signal."""
+    last = next((x for x in reversed(rows) if x.get("type") in ("assistant", "user")
+                 and isinstance(x.get("message"), dict)), {})
+    return last.get("type") == "assistant" and last["message"].get("stop_reason") == "end_turn"
+
+
 def claude_tool(r, block, result, structured):
     """Turn one tool_use block and its result into a call entry."""
     name, inp = block.get("name"), block.get("input") or {}
@@ -373,8 +380,9 @@ def parse_claude(rows, r):
         r.repo = (first.get("cwd") or "").rstrip("/") or None
     results, structured = {}, {}
     for x in rows:
-        if x.get("type") == "user" and isinstance((x.get("message") or {}).get("content"), list):
-            for c in x["message"]["content"]:
+        message = x.get("message")
+        if x.get("type") == "user" and isinstance(message, dict) and isinstance(message.get("content"), list):
+            for c in message["content"]:
                 if isinstance(c, dict) and c.get("type") == "tool_result":
                     results[c.get("tool_use_id")] = c
                     structured[c.get("tool_use_id")] = x.get("toolUseResult") if isinstance(x.get("toolUseResult"), dict) else None
@@ -466,8 +474,7 @@ def parse_claude(rows, r):
         "agent": "Claude Code", "agent_version": version, "originator": first.get("entrypoint"),
         "model": model or "unknown", "context_window": None, "t0": t0, "end": latest,
         "active_s": active, "prompts": prompts, "last_ts": latest,
-        "finished": (lambda last: last.get("type") == "assistant" and (last.get("message") or {}).get("stop_reason") == "end_turn")(
-            next((x for x in reversed(rows) if x.get("type") in ("assistant", "user")), {})),
+        "finished": claude_finished(rows),
         "automated": first.get("entrypoint") in ("sdk-cli", "sdk-py", "sdk-ts") or bool(first.get("isSidechain")),
         "task": task, "context": context, "steps": steps, "events": events,
         "long_gap_s": 3600,  # Claude Code writes 1-hour cache entries
