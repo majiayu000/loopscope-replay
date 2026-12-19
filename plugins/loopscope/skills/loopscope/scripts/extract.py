@@ -309,7 +309,8 @@ def claude_prompt(row):
     """Share the same request boundary between the picker and the replay."""
     if row.get("type") != "user" or row.get("isMeta") or row.get("isCompactSummary"):
         return ""
-    content = (row.get("message") or {}).get("content")
+    message = row.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
     if isinstance(content, list) and any(isinstance(c, dict) and c.get("type") == "tool_result" for c in content):
         return ""
     text = text_of(content)
