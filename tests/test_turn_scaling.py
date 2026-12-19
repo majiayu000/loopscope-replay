@@ -93,6 +93,38 @@ class CodexTurnNumbering(unittest.TestCase):
         self.assertLessEqual(CountedTurnId.comparisons, 8 * len(ids))
 
 
+    def test_each_call_uses_its_declared_turn_window(self):
+        stamp = "2026-01-01T00:00:00Z"
+
+        def start(turn, **fields):
+            return {"type": "event_msg", "timestamp": stamp,
+                    "payload": {"type": "task_started", "turn_id": turn, **fields}}
+
+        def call(turn, tokens):
+            return {"type": "token_usage_record", "timestamp": stamp,
+                    "payload": {"turn_id": turn, "usage": {
+                        "input_tokens": tokens, "cached_input_tokens": 0,
+                        "output_tokens": 0, "reasoning_output_tokens": 0,
+                    }}}
+
+        meta = {"type": "session_meta", "timestamp": stamp, "payload": {}}
+        redactor = extract.Redactor("/repo", "/fictional/home")
+        rows = [meta, start("a", model_context_window=1000), call("a", 800),
+                start("b", model_context_window=4000), call("b", 1000),
+                call("a", 700), start("c"), call("c", 600)]
+        run = extract.finish(extract.parse_codex(rows, redactor))
+        self.assertEqual([s["window_pct"] for s in run["steps"]], [80.0, 25.0, 70.0, 15.0])
+        self.assertEqual(run["derived"]["max_window_pct"], 80.0)
+        self.assertEqual(run["derived"]["max_input"], 1000)
+        self.assertTrue(all("_context_window" not in s for s in run["steps"]))
+
+        rows = [meta, start("a"), call("a", 5),
+                start("b", model_context_window=1000), call("b", 0)]
+        run = extract.finish(extract.parse_codex(rows, redactor))
+        self.assertEqual([s["window_pct"] for s in run["steps"]], [None, 0.0])
+        self.assertEqual(run["derived"]["max_window_pct"], 0.0)
+
+
 class ClaudeTimestampAggregation(unittest.TestCase):
     def test_avoids_materializing_a_second_list_of_timestamps(self):
         stamp = "2026-01-01T00:00:00Z"
