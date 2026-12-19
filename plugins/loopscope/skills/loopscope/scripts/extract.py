@@ -450,14 +450,21 @@ def parse_claude(rows, r):
                 continue
             start = first_step["t_abs"]
         active = (0.0 if active is None else active) + (last_step["t_abs"] - start)
-    times = [ts(x["timestamp"]) for x in rows if x.get("timestamp")]
-    t0 = min([steps[0]["t_abs"]] + list(turn_start.values())) if steps else (min(times) if times else 0)
+    earliest = latest = None
+    for row in rows:
+        if stamp := row.get("timestamp"):
+            value = ts(stamp)
+            if earliest is None or value < earliest:
+                earliest = value
+            if latest is None or value > latest:
+                latest = value
+    t0 = min([steps[0]["t_abs"]] + list(turn_start.values())) if steps else (earliest if earliest is not None else 0)
     for e in events:
         e["t"] = round(e["t"] - t0, 1)
     return {
         "agent": "Claude Code", "agent_version": version, "originator": first.get("entrypoint"),
-        "model": model or "unknown", "context_window": None, "t0": t0, "end": max(times) if times else None,
-        "active_s": active, "prompts": prompts, "last_ts": max(times) if times else None,
+        "model": model or "unknown", "context_window": None, "t0": t0, "end": latest,
+        "active_s": active, "prompts": prompts, "last_ts": latest,
         "finished": (lambda last: last.get("type") == "assistant" and (last.get("message") or {}).get("stop_reason") == "end_turn")(
             next((x for x in reversed(rows) if x.get("type") in ("assistant", "user")), {})),
         "automated": first.get("entrypoint") in ("sdk-cli", "sdk-py", "sdk-ts") or bool(first.get("isSidechain")),
