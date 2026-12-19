@@ -45,10 +45,15 @@ def head_lines(path, n=400, limit=3_000_000, stop=None):
     return out
 
 
+def as_object(value):
+    return value if isinstance(value, dict) else {}
+
+
 def is_codex_prompt(x):
-    p = x.get("payload") or {}
-    return (p.get("type") == "item_completed" and (p.get("item") or {}).get("type") == "UserMessage") or \
-        (p.get("type") == "user_message" and bool(p.get("message")))
+    p = as_object(x.get("payload"))
+    return (p.get("type") == "item_completed" and as_object(p.get("item")).get("type") == "UserMessage") or (
+        p.get("type") == "user_message" and isinstance(p.get("message"), str) and bool(p["message"])
+    )
 
 
 def tail_lines(path, limit=120_000):
@@ -89,21 +94,26 @@ def count_usage_records(path):
 
 def codex(path):
     head = head_lines(path, stop=is_codex_prompt)
-    meta = next((x.get("payload") or {} for x in head if x.get("type") == "session_meta"), {})
+    meta = next((x["payload"] for x in head if x.get("type") == "session_meta"
+                 and isinstance(x.get("payload"), dict)), {})
     automated = meta.get("originator") == "codex_exec" or isinstance(meta.get("source"), dict) or meta.get("source") == "exec"
     prompt = ""
     for x in head:
-        p = x.get("payload") or {}
-        if p.get("type") == "item_completed" and (p.get("item") or {}).get("type") == "UserMessage":
-            prompt = "".join(c.get("text", "") for c in p["item"].get("content", []) if isinstance(c, dict))
+        p = as_object(x.get("payload"))
+        item = as_object(p.get("item"))
+        if p.get("type") == "item_completed" and item.get("type") == "UserMessage":
+            content = item.get("content")
+            if isinstance(content, list):
+                prompt = "".join(c["text"] for c in content
+                                 if isinstance(c, dict) and isinstance(c.get("text"), str))
             break
-        if p.get("type") == "user_message" and p.get("message"):
+        if p.get("type") == "user_message" and isinstance(p.get("message"), str) and p["message"]:
             prompt = p["message"]
             break
     tail = tail_lines(path)
     last_lifecycle = next(
         (kind for x in reversed(tail) if x.get("type") == "event_msg"
-         if (kind := (x.get("payload") or {}).get("type")) in
+         if (kind := as_object(x.get("payload")).get("type")) in
          ("task_started", "task_complete", "turn_aborted")),
         None,
     )
