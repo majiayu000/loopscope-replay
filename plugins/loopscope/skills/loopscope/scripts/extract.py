@@ -165,9 +165,14 @@ def parse_codex(rows, r):
     turn_model, turn_numbers, prompts, saw_items = {}, {}, [], False
     pending, open_call = new_step(), None
     awaiting_output = {}
+    current_window, turn_windows = None, {}
     for x in rows:
         p = x.get("payload") or {}
         t, pt = x["type"], p.get("type")
+        if t == "event_msg" and pt == "task_started":
+            current_window = p.get("model_context_window", current_window)
+            if p.get("turn_id") is not None:
+                turn_windows[p["turn_id"]] = current_window
         if t == "turn_context":
             turn_model[p.get("turn_id")] = p.get("model") or model
         # Newer Codex logs the prompt as an item_completed UserMessage, older ones as user_message.
@@ -251,6 +256,7 @@ def parse_codex(rows, r):
             turn_number = turn_numbers.setdefault(turn_id, len(turn_numbers) + 1)
             steps.append({"t_abs": ts(x["timestamp"]), "turn": turn_number,
                           "model": turn_model.get(turn_id, model),
+                          "_context_window": turn_windows.get(turn_id, current_window),
                           "input": u["input_tokens"], "cached": u["cached_input_tokens"],
                           "write_5m": 0, "write_1h": 0, "output": u["output_tokens"],
                           "reasoning": u["reasoning_output_tokens"], "cache_reason": None, **pending})
@@ -547,7 +553,7 @@ def finish(parsed):
         "cache_hit_pct": round(100 * tot["cached"] / tot["input"], 1) if tot["input"] else None,
         "first_input": steps[0]["input"] if steps else None,
         "max_input": max((s["input"] for s in steps), default=None),
-        "max_window_pct": round(100 * max(s["input"] for s in steps) / window, 1) if steps and window else None,
+        "max_window_pct": None,
         "context_chars": sum(c["chars"] for c in parsed["context"]),
         "compactions": len(events),
     }
@@ -576,7 +582,11 @@ def finish(parsed):
         s["gap_s"] = round(s["t"] - prev["t"], 1) if prev else None
         s["input_delta"] = s["input"] - prev["input"] if prev else None
         s["cache_hit_pct"] = round(100 * s["cached"] / s["input"], 1) if s["input"] else None
-        s["window_pct"] = round(100 * s["input"] / window, 1) if window else None
+        step_window = s.pop("_context_window", window)
+        s["window_pct"] = round(100 * s["input"] / step_window, 1) if step_window else None
+        peak = derived["max_window_pct"]
+        if s["window_pct"] is not None and (peak is None or s["window_pct"] > peak):
+            derived["max_window_pct"] = s["window_pct"]
         if priced and derived["cost_usd"]["total"]:
             s["cost_pct"] = round(100 * s["cost_usd"] / derived["cost_usd"]["total"], 1)
         s["cache_event"] = cache_event(s, prev, nxt, s["step"] in compacted_before, shared, parsed["long_gap_s"],
