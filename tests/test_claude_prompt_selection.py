@@ -45,3 +45,12 @@ class ClaudePromptSelection(unittest.TestCase):
 
     def test_real_first_request_is_preserved(self):
         self.assertEqual(self.select({"message": {"content": "Start here"}}), ("Start here", "Start here"))
+
+    def test_nontext_export_fragment_keeps_real_request_text(self):
+        first = {"message": {"content": [
+            {"type": "text", "text": None},
+            {"type": "text", "text": "Review the summary"},
+            {"type": "text", "text": "and include totals"},
+        ]}}
+        self.assertEqual(self.select(first), ("Review the summary and include totals",
+                                              "Review the summary\nand include totals"))
