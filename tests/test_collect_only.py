@@ -24,3 +24,13 @@ class CollectionEvidenceTests(unittest.TestCase):
         self.assertEqual(
             review({"edit": True}, {"pytest -- --help": 0})["state"], "test"
         )
+
+    def test_unittest_help_does_not_verify_an_edit(self):
+        for cmd in ("python -m unittest --help", "python3 -m unittest discover -h",
+                    "cd src && /usr/bin/python3 -m unittest '--help'"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(review({"edit": True}, {cmd: 0})["state"], "unverified")
+        for cmd in ("python3 -m unittest discover -s tests",
+                    "python -m unittest -k=--help"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(review({"edit": True}, {cmd: 0})["state"], "test")
