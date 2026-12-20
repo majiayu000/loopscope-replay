@@ -48,3 +48,26 @@ class CodexNestedShape(unittest.TestCase):
                 {row["prompt"]: row["status"] for row in json.loads(out.stdout)},
                 {"damaged": "finished", "control": "finished", "fallback": "finished"},
             )
+
+    def test_codex_start_prefers_text_metadata_then_first_timestamp(self):
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home) / ".codex/sessions/2026/12/20"
+            root.mkdir(parents=True)
+            first = "2026-12-20T08:00:00Z"
+            explicit = "2026-12-20T07:59:59Z"
+            for label, meta in [("fallback", {"display": explicit}), ("explicit", explicit)]:
+                events = [
+                    {"type": "session_meta", "payload": {"timestamp": meta}},
+                    {"type": "event_msg", "timestamp": first, "payload": {"type": "task_started"}},
+                    {"type": "event_msg", "payload": {"type": "user_message", "message": label}},
+                ]
+                (root / f"rollout-{label}.jsonl").write_text(
+                    "".join(json.dumps(event) + "\n" for event in events), encoding="utf-8",
+                )
+            out = subprocess.run(
+                [sys.executable, SCRIPT, "--agent", "codex", "--json"],
+                env={**os.environ, "HOME": home}, capture_output=True, text=True,
+            )
+            self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertEqual({row["prompt"]: row["started"] for row in json.loads(out.stdout)},
+                             {"fallback": first, "explicit": explicit})
