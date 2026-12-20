@@ -112,8 +112,15 @@ def codex(path):
         None,
     )
     finished = last_lifecycle in ("task_complete", "turn_aborted")
-    return {"agent": "codex", "cwd": meta.get("cwd"), "started": meta.get("timestamp") or (head[0].get("timestamp") if head else None),
+    started = meta.get("timestamp")
+    if not isinstance(started, str) or not started:
+        started = first_timestamp(head)
+    return {"agent": "codex", "cwd": meta.get("cwd"), "started": started,
             "prompt": prompt, "calls": None, "finished": finished, "automated": automated}
+
+
+def first_timestamp(head):
+    return next((stamp for x in head if isinstance(stamp := x.get("timestamp"), str) and stamp), None)
 
 
 def claude(path):
@@ -126,7 +133,7 @@ def claude(path):
     automated = first.get("entrypoint") in ("sdk-cli", "sdk-py", "sdk-ts") or first.get("isSidechain") or "/subagents/" in str(path)
     prompt = next(filter(None, map(claude_prompt, head)), "")
     finished = claude_finished(tail_lines(path))
-    started = next((stamp for x in head if isinstance(stamp := x.get("timestamp"), str) and stamp), None)
+    started = first_timestamp(head)
     return {"agent": "claude", "cwd": cwd, "started": started, "prompt": prompt,
             "calls": None, "finished": finished, "automated": bool(automated)}
 
