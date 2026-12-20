@@ -119,10 +119,14 @@ def codex(path):
 def claude(path):
     head = head_lines(path, 80)
     first = next((x for x in head if x.get("cwd")), {})
+    cwd = first.get("cwd")
+    if not isinstance(cwd, str):
+        cwd = next((x["cwd"] for x in head
+                    if isinstance(x.get("cwd"), str) and x["cwd"]), None)
     automated = first.get("entrypoint") in ("sdk-cli", "sdk-py", "sdk-ts") or first.get("isSidechain") or "/subagents/" in str(path)
     prompt = next(filter(None, map(claude_prompt, head)), "")
     finished = claude_finished(tail_lines(path))
-    return {"agent": "claude", "cwd": first.get("cwd"), "started": first.get("timestamp"), "prompt": prompt,
+    return {"agent": "claude", "cwd": cwd, "started": first.get("timestamp"), "prompt": prompt,
             "calls": None, "finished": finished, "automated": bool(automated)}
 
 
