@@ -31,6 +31,13 @@ class CodexNestedShape(unittest.TestCase):
                     {"type": "event_msg", "payload": {"type": "user_message", "message": "fallback"}},
                     {"type": "event_msg", "payload": {"type": "user_message", "message": "later"}},
                 ], []),
+                ("blank", [
+                    {"type": "event_msg", "payload": {"type": "item_completed", "item": {
+                        "type": "UserMessage", "content": [{"text": "  "}, {"text": "\t"}],
+                    }}},
+                    {"type": "event_msg", "payload": {"type": "user_message", "message": "\n "}},
+                    {"type": "event_msg", "payload": {"type": "user_message", "message": "  real request  "}},
+                ], []),
                 ("control", [
                     {"type": "event_msg", "payload": {"type": "user_message", "message": "control"}},
                 ], []),
@@ -46,7 +53,7 @@ class CodexNestedShape(unittest.TestCase):
             self.assertEqual(out.returncode, 0, out.stderr)
             self.assertEqual(
                 {row["prompt"]: row["status"] for row in json.loads(out.stdout)},
-                {"damaged": "finished", "control": "finished", "fallback": "finished"},
+                {"damaged": "finished", "control": "finished", "fallback": "finished", "real request": "finished"},
             )
 
     def test_codex_start_prefers_text_metadata_then_first_timestamp(self):
