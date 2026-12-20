@@ -139,7 +139,8 @@ def runs_tests(command):
         return False
     runner = match["runner"]
     nonrun_options = (PYTEST_NONRUN_OPTIONS if runner.endswith("pytest")
-                      else HELP_OPTIONS if runner.endswith("unittest") else ())
+                      else HELP_OPTIONS if runner.endswith("unittest")
+                      else {"--no-run"} if runner == "cargo test" else ())
     args = command[match.end("runner"):]
     if any(option in args for option in nonrun_options):
         try:
