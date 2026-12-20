@@ -34,3 +34,12 @@ class CollectionEvidenceTests(unittest.TestCase):
                     "python -m unittest -k=--help"):
             with self.subTest(cmd=cmd):
                 self.assertEqual(review({"edit": True}, {cmd: 0})["state"], "test")
+
+    def test_cargo_compile_only_does_not_verify_an_edit(self):
+        for cmd in ("cargo test --no-run", "cargo test --all-features --no-run",
+                    "cd src && /usr/bin/cargo test '--no-run'"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(review({"edit": True}, {cmd: 0})["state"], "unverified")
+        for cmd in ("cargo test --lib", "cargo test -- --skip=no-run"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(review({"edit": True}, {cmd: 0})["state"], "test")
