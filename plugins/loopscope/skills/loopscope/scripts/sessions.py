@@ -55,10 +55,11 @@ def codex_prompt(x):
     if p.get("type") == "item_completed" and item.get("type") == "UserMessage":
         content = item.get("content")
         if isinstance(content, list):
-            return "".join(c["text"] for c in content
+            text = "".join(c["text"] for c in content
                            if isinstance(c, dict) and isinstance(c.get("text"), str))
+            return text if text.strip() else ""
     if p.get("type") == "user_message" and isinstance(p.get("message"), str):
-        return p["message"]
+        return p["message"] if p["message"].strip() else ""
     return ""
 
 
