@@ -128,9 +128,9 @@ def claude(path):
     head = head_lines(path, 80)
     first = next((x for x in head if x.get("cwd")), {})
     cwd = first.get("cwd")
-    if not isinstance(cwd, str):
+    if not isinstance(cwd, str) or not cwd.strip():
         cwd = next((x["cwd"] for x in head
-                    if isinstance(x.get("cwd"), str) and x["cwd"]), None)
+                    if isinstance(x.get("cwd"), str) and x["cwd"].strip()), None)
     automated = first.get("entrypoint") in ("sdk-cli", "sdk-py", "sdk-ts") or first.get("isSidechain") or "/subagents/" in str(path)
     prompt = next(filter(None, map(claude_prompt, head)), "")
     finished = claude_finished(tail_lines(path))
