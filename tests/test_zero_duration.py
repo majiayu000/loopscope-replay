@@ -47,6 +47,21 @@ class ZeroDuration(unittest.TestCase):
         self.assertEqual(observed["active_s"], 2.0)
         self.assertEqual(observed["duration_s"], 2.0)
 
+    def test_codex_elapsed_time_includes_an_aborted_final_turn(self):
+        rows = [
+            {"type": "session_meta", "timestamp": "2026-01-01T00:00:00Z", "payload": {}},
+        ]
+        for second, kind in [(1, "task_started"), (3, "task_complete"),
+                             (5, "task_started"), (8, "turn_aborted")]:
+            rows.append({"type": "event_msg", "timestamp": f"2026-01-01T00:00:{second:02d}Z",
+                         "payload": {"type": kind}})
+        observed = self.export(rows)["derived"]
+        self.assertEqual(observed["active_s"], 5.0)
+        self.assertEqual(observed["duration_s"], 7.0)
+        aborted_only = self.export([rows[0], *rows[-2:]])["derived"]
+        self.assertEqual(aborted_only["active_s"], 3.0)
+        self.assertEqual(aborted_only["duration_s"], 3.0)
+
     def test_claude_rounded_zero_keeps_the_active_measurement(self):
         report = self.export([
             {"type": "user", "timestamp": "2026-01-01T00:00:00Z",
