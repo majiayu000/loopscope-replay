@@ -126,9 +126,10 @@ TEST_CMD = re.compile(
 )
 
 
-PYTEST_NONRUN_OPTIONS = {
+HELP_OPTIONS = {"-h", "--help"}
+PYTEST_NONRUN_OPTIONS = HELP_OPTIONS | {
     "--collect-only", "--collectonly", "--co",
-    "-h", "--help", "--version", "--fixtures", "--fixtures-per-test", "--markers",
+    "--version", "--fixtures", "--fixtures-per-test", "--markers",
 }
 
 
@@ -136,17 +137,19 @@ def runs_tests(command):
     match = TEST_CMD.match(command)
     if not match:
         return False
-    if match["runner"].endswith("pytest"):
-        args = command[match.end("runner"):]
-        if any(option in args for option in PYTEST_NONRUN_OPTIONS):
-            try:
-                for arg in shlex.split(args):
-                    if arg == "--":
-                        break
-                    if arg in PYTEST_NONRUN_OPTIONS:
-                        return False
-            except ValueError:
-                return False
+    runner = match["runner"]
+    nonrun_options = (PYTEST_NONRUN_OPTIONS if runner.endswith("pytest")
+                      else HELP_OPTIONS if runner.endswith("unittest") else ())
+    args = command[match.end("runner"):]
+    if any(option in args for option in nonrun_options):
+        try:
+            for arg in shlex.split(args):
+                if arg == "--":
+                    break
+                if arg in nonrun_options:
+                    return False
+        except ValueError:
+            return False
     return True
 
 
