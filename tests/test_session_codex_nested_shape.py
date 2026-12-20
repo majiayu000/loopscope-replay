@@ -24,6 +24,13 @@ class CodexNestedShape(unittest.TestCase):
                         "type": "UserMessage", "content": [{"text": 7}, {"text": "damaged"}],
                     }}},
                 ], [{"type": "event_msg", "payload": [1]}]),
+                ("fallback", [
+                    {"type": "event_msg", "payload": {"type": "item_completed", "item": {
+                        "type": "UserMessage", "content": [{"text": 7}, {"text": ""}],
+                    }}},
+                    {"type": "event_msg", "payload": {"type": "user_message", "message": "fallback"}},
+                    {"type": "event_msg", "payload": {"type": "user_message", "message": "later"}},
+                ], []),
                 ("control", [
                     {"type": "event_msg", "payload": {"type": "user_message", "message": "control"}},
                 ], []),
@@ -39,5 +46,5 @@ class CodexNestedShape(unittest.TestCase):
             self.assertEqual(out.returncode, 0, out.stderr)
             self.assertEqual(
                 {row["prompt"]: row["status"] for row in json.loads(out.stdout)},
-                {"damaged": "finished", "control": "finished"},
+                {"damaged": "finished", "control": "finished", "fallback": "finished"},
             )

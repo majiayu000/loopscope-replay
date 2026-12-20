@@ -49,11 +49,17 @@ def as_object(value):
     return value if isinstance(value, dict) else {}
 
 
-def is_codex_prompt(x):
+def codex_prompt(x):
     p = as_object(x.get("payload"))
-    return (p.get("type") == "item_completed" and as_object(p.get("item")).get("type") == "UserMessage") or (
-        p.get("type") == "user_message" and isinstance(p.get("message"), str) and bool(p["message"])
-    )
+    item = as_object(p.get("item"))
+    if p.get("type") == "item_completed" and item.get("type") == "UserMessage":
+        content = item.get("content")
+        if isinstance(content, list):
+            return "".join(c["text"] for c in content
+                           if isinstance(c, dict) and isinstance(c.get("text"), str))
+    if p.get("type") == "user_message" and isinstance(p.get("message"), str):
+        return p["message"]
+    return ""
 
 
 def tail_lines(path, limit=120_000):
@@ -93,23 +99,11 @@ def count_usage_records(path):
 
 
 def codex(path):
-    head = head_lines(path, stop=is_codex_prompt)
+    head = head_lines(path, stop=codex_prompt)
     meta = next((x["payload"] for x in head if x.get("type") == "session_meta"
                  and isinstance(x.get("payload"), dict)), {})
     automated = meta.get("originator") == "codex_exec" or isinstance(meta.get("source"), dict) or meta.get("source") == "exec"
-    prompt = ""
-    for x in head:
-        p = as_object(x.get("payload"))
-        item = as_object(p.get("item"))
-        if p.get("type") == "item_completed" and item.get("type") == "UserMessage":
-            content = item.get("content")
-            if isinstance(content, list):
-                prompt = "".join(c["text"] for c in content
-                                 if isinstance(c, dict) and isinstance(c.get("text"), str))
-            break
-        if p.get("type") == "user_message" and isinstance(p.get("message"), str) and p["message"]:
-            prompt = p["message"]
-            break
+    prompt = next(filter(None, map(codex_prompt, head)), "")
     tail = tail_lines(path)
     last_lifecycle = next(
         (kind for x in reversed(tail) if x.get("type") == "event_msg"
