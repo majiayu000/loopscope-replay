@@ -126,7 +126,8 @@ def claude(path):
     automated = first.get("entrypoint") in ("sdk-cli", "sdk-py", "sdk-ts") or first.get("isSidechain") or "/subagents/" in str(path)
     prompt = next(filter(None, map(claude_prompt, head)), "")
     finished = claude_finished(tail_lines(path))
-    return {"agent": "claude", "cwd": cwd, "started": first.get("timestamp"), "prompt": prompt,
+    started = next((stamp for x in head if isinstance(stamp := x.get("timestamp"), str) and stamp), None)
+    return {"agent": "claude", "cwd": cwd, "started": started, "prompt": prompt,
             "calls": None, "finished": finished, "automated": bool(automated)}
 
 
