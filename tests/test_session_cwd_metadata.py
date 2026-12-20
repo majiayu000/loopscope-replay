@@ -54,3 +54,22 @@ class SessionCwdMetadata(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual([(row["cwd"], row["prompt"]) for row in json.loads(result.stdout)],
                              [(wanted, "start")])
+
+    def test_claude_start_timestamp_does_not_depend_on_cwd(self):
+        with tempfile.TemporaryDirectory() as home:
+            root = Path(home) / ".claude/projects/project"
+            root.mkdir(parents=True)
+            started = "2026-12-20T08:00:00Z"
+            later = "2026-12-20T08:03:00Z"
+            first = {"type": "user", "timestamp": started, "message": {"content": "start"}}
+            for name, rows in (
+                ("no-cwd", [first]),
+                ("late-cwd", [first, {"type": "assistant", "timestamp": later, "cwd": str(root)}]),
+            ):
+                (root / (name + ".jsonl")).write_text(
+                    "".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+            result = subprocess.run([sys.executable, SCRIPT, "--agent", "claude", "--json"],
+                                    env={**os.environ, "HOME": home}, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual({Path(row["path"]).stem: row["started"] for row in json.loads(result.stdout)},
+                             {"no-cwd": started, "late-cwd": started})
