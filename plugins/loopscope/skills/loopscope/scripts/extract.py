@@ -276,8 +276,9 @@ def parse_codex(rows, r):
     starts_ = [i for i, k in enumerate(kinds) if k == "task_started"]
     ends_ = [i for i, k in enumerate(kinds) if k in ("task_complete", "turn_aborted")]
     finished = bool(ends_) and (not starts_ or ends_[-1] > starts_[-1])
-    ends = [ts(x["timestamp"]) for x in rows if (x.get("payload") or {}).get("type") == "task_complete"]
-    end = max(ends) if ends else (steps[-1]["t_abs"] if steps else None)
+    terminal_times = (ts(x["timestamp"]) for x in rows if x["type"] == "event_msg"
+                      and (x.get("payload") or {}).get("type") in ("task_complete", "turn_aborted"))
+    end = max(terminal_times, default=steps[-1]["t_abs"] if steps else None)
     return {
         "agent": "Codex CLI", "agent_version": meta.get("cli_version"), "originator": meta.get("originator"),
         "model": model, "context_window": (start.get("payload") or {}).get("model_context_window"),
