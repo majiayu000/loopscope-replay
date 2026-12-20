@@ -307,7 +307,8 @@ def text_of(content):
     if isinstance(content, str):
         return content
     if isinstance(content, list):
-        return "\n".join(c.get("text", "") for c in content if isinstance(c, dict) and c.get("type") == "text")
+        return "\n".join(c["text"] for c in content if isinstance(c, dict) and c.get("type") == "text"
+                         and isinstance(c.get("text"), str))
     return ""
 
 
