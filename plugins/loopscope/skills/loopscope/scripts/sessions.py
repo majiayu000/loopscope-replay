@@ -183,7 +183,7 @@ def main():
         # Only text metadata can name a working directory. Keep the session
         # visible without a directory, but do not match it to a path filter.
         cwd = info["cwd"]
-        if not isinstance(cwd, str):
+        if not isinstance(cwd, str) or not cwd.strip():
             cwd = info["cwd"] = None
         if want and not (cwd and Path(os.path.realpath(cwd)).is_relative_to(want)):
             continue
