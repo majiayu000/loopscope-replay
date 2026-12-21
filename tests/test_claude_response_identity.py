@@ -70,3 +70,25 @@ class ClaudeResponseIdentity(unittest.TestCase):
             step, = json.loads(output.read_text(encoding="utf-8"))["steps"]
         self.assertEqual(step["messages"], ["Keep this answer"])
         self.assertEqual(step["output"], 4)
+
+    def test_null_usage_counters_are_unmeasured(self):
+        rows = [
+            {"type": "user", "timestamp": "2026-01-01T00:00:00Z",
+             "message": {"content": "First request"}},
+            {"type": "assistant", "timestamp": "2026-01-01T00:00:01Z",
+             "message": {"model": "claude-sonnet-4-5",
+                         "usage": {"input_tokens": None, "output_tokens": 4}}},
+            {"type": "assistant", "timestamp": "2026-01-01T00:00:02Z",
+             "message": {"model": "claude-sonnet-4-5",
+                         "usage": {"input_tokens": 0, "output_tokens": 0}}},
+        ]
+        with tempfile.TemporaryDirectory() as temp:
+            source, output = (Path(temp) / name for name in ("Claude.jsonl", "run.json"))
+            source.write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
+            result = subprocess.run([sys.executable, SCRIPTS / "extract.py", source, "--home", temp,
+                                     "--no-git-identity", "-o", output], capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr.decode())
+            first, second = json.loads(output.read_text(encoding="utf-8"))["steps"]
+        self.assertEqual(first["output"], 4)
+        self.assertIsNone(first["cost_usd"])
+        self.assertEqual(second["cost_usd"], 0)
