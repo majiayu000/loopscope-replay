@@ -50,6 +50,25 @@ class RenderTitles(unittest.TestCase):
         self.assertIn("<title>  CSV &amp; 表格  </title>", page)
         self.assertIn("<strong>检查 <code>CSV</code></strong>", page)
 
+    def test_invalid_language_metadata_has_a_field_diagnostic(self):
+        for value in (None, 7, "", " \t"):
+            with self.subTest(value=value):
+                story = article(steps={})
+                story["lang"] = value
+                self.output.write_bytes(b"previous replay")
+                rendered = self.render(story)
+                checked = run("check.py", self.log, self.story)
+                for result in (rendered, checked):
+                    self.assertEqual(result.returncode, 1)
+                    diagnostic = result.stdout + result.stderr
+                    self.assertIn("lang: expected a non-empty language tag", diagnostic)
+                    self.assertNotIn("Traceback", diagnostic)
+                self.assertEqual(self.output.read_bytes(), b"previous replay")
+        story = article(steps={})
+        del story["lang"]
+        self.assertEqual(self.render(story).returncode, 0)
+        self.assertIn('<html lang="zh-CN">', self.output.read_text(encoding="utf-8"))
+
     def test_chinese_language_tag_case_is_shared_by_renderer_and_checker(self):
         for lang, chinese in (("ZH-hant", True), ("zh-CN", True), ("en-US", False)):
             with self.subTest(lang=lang):

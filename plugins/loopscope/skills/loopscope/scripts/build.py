@@ -15,6 +15,13 @@ ASSET = Path(__file__).resolve().parent.parent / "assets" / "player.html"
 WIDGETS = {"context": '<div class="bars" id="context-bars"></div>', "costs": '<table id="cost-table"></table>'}
 
 
+def article_language(article):
+    lang = article.get("lang", "zh-CN")
+    if not isinstance(lang, str) or not lang.strip():
+        raise SystemExit("lang: expected a non-empty language tag")
+    return lang
+
+
 def is_chinese_language(lang):
     """Select Chinese for the case-insensitive primary subtag."""
     return lang.partition("-")[0].lower() == "zh"
@@ -266,7 +273,8 @@ def main():
     problems = list(widget_problems(art))
     if problems:
         raise SystemExit("\n".join(problems))
-    zh = is_chinese_language(art.get("lang", "zh-CN"))
+    lang = article_language(art)
+    zh = is_chinese_language(lang)
     require_titles(art)
     head = [f"<title>{html.escape(art['title'])}</title>",
             f'<meta name="date" content="{html.escape(art["date"])}">',
@@ -279,7 +287,7 @@ def main():
     # Classifications are shared by phase cards, recap and player metadata.
     classify = lru_cache(maxsize=256)(runs_tests)
     slots = {
-        "__LANG__": html.escape(art.get("lang", "zh-CN")),
+        "__LANG__": html.escape(lang),
         "__HEAD__": "\n".join(head),
         "__DATE__": html.escape(art["date"]),
         "__AGENT__": html.escape(run["agent"]),
