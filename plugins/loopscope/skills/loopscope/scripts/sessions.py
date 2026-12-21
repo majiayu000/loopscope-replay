@@ -131,7 +131,8 @@ def claude(path):
     if not isinstance(cwd, str) or not cwd.strip():
         cwd = next((x["cwd"] for x in head
                     if isinstance(x.get("cwd"), str) and x["cwd"].strip()), None)
-    automated = first.get("entrypoint") in ("sdk-cli", "sdk-py", "sdk-ts") or first.get("isSidechain") or "/subagents/" in str(path)
+    automated = (first.get("isSidechain") or "/subagents/" in str(path)
+                 or any(x.get("entrypoint") in ("sdk-cli", "sdk-py", "sdk-ts") for x in head))
     prompt = next(filter(None, map(claude_prompt, head)), "")
     finished = claude_finished(tail_lines(path))
     started = first_timestamp(head)
