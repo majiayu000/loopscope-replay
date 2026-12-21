@@ -116,7 +116,12 @@ def codex(path):
     started = meta.get("timestamp")
     if not isinstance(started, str) or not started.strip():
         started = first_timestamp(head)
-    return {"agent": "codex", "cwd": meta.get("cwd"), "started": started,
+    cwd = meta.get("cwd")
+    if not isinstance(cwd, str) or not cwd.strip():
+        cwd = next((value for x in head if x.get("type") == "turn_context"
+                    and isinstance(value := as_object(x.get("payload")).get("cwd"), str)
+                    and value.strip()), None)
+    return {"agent": "codex", "cwd": cwd, "started": started,
             "prompt": prompt, "calls": None, "finished": finished, "automated": automated}
 
 

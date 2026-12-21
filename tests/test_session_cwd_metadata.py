@@ -39,6 +39,24 @@ class SessionCwdMetadata(unittest.TestCase):
             filtered = json.loads(run("--json", "--cwd", wanted))
             self.assertEqual({Path(r["path"]).stem for r in filtered}, {"rollout-known", "known"})
 
+    def test_codex_picker_uses_turn_context_when_session_has_no_cwd(self):
+        with tempfile.TemporaryDirectory() as home:
+            wanted = str(Path(home) / "project")
+            logs = Path(home) / ".codex/sessions/2026/12/21"
+            logs.mkdir(parents=True)
+            for name, cwd in (("fallback", " "), ("keep", wanted), ("unknown", None)):
+                rows = [{"type": "session_meta", "payload": {"cwd": cwd}}]
+                if name != "unknown":
+                    rows.append({"type": "turn_context", "payload": {
+                        "cwd": str(Path(home) / "other") if name == "keep" else wanted}})
+                rows.append({"type": "event_msg", "payload": {"type": "user_message", "message": "demo"}})
+                (logs / f"rollout-{name}.jsonl").write_text(
+                    "".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+            result = subprocess.run([sys.executable, SCRIPT, "--agent", "codex", "--json", "--cwd", wanted],
+                                    env={**os.environ, "HOME": home}, capture_output=True, text=True, check=True)
+            self.assertEqual({Path(r["path"]).stem: r["cwd"] for r in json.loads(result.stdout)},
+                             {"rollout-fallback": wanted, "rollout-keep": wanted})
+
     def test_claude_uses_later_text_cwd_when_early_metadata_is_not_text(self):
         with tempfile.TemporaryDirectory() as home:
             wanted = str(Path(home) / "project")
