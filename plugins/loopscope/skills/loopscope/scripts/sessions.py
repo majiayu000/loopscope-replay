@@ -170,6 +170,8 @@ def main():
             stamp = path.stat()
         except OSError:
             continue
+        if not stamp.st_size:
+            continue
         stamped.append((kind, path, stamp))
     stamped.sort(key=lambda t: (-t[2].st_mtime_ns, t[0], str(t[1])))
     now, rows = time.time(), []
