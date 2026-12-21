@@ -114,14 +114,14 @@ def codex(path):
     )
     finished = last_lifecycle in ("task_complete", "turn_aborted")
     started = meta.get("timestamp")
-    if not isinstance(started, str) or not started:
+    if not isinstance(started, str) or not started.strip():
         started = first_timestamp(head)
     return {"agent": "codex", "cwd": meta.get("cwd"), "started": started,
             "prompt": prompt, "calls": None, "finished": finished, "automated": automated}
 
 
 def first_timestamp(head):
-    return next((stamp for x in head if isinstance(stamp := x.get("timestamp"), str) and stamp), None)
+    return next((stamp for x in head if isinstance(stamp := x.get("timestamp"), str) and stamp.strip()), None)
 
 
 def claude(path):
