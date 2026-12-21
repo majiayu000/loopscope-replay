@@ -216,7 +216,9 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
     for i, r in enumerate(rows, 1):
         calls = f"{r['calls']} calls" if r["calls"] is not None else ""
-        print(f"{i:2}. [{r['status']:10}] {r['agent']:6} last {r['last_write']}  {Path(r['cwd'] or '?').name:20} {calls:>9}  {r['prompt']}")
+        directory = Path(r["cwd"] or "?")
+        label = directory.name or directory.anchor or str(directory)
+        print(f"{i:2}. [{r['status']:10}] {r['agent']:6} last {r['last_write']}  {label:20} {calls:>9}  {r['prompt']}")
         print(f"    {r['path']}")
 
 
