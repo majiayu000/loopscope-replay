@@ -19,7 +19,7 @@ def article_language(article):
     lang = article.get("lang", "zh-CN")
     if not isinstance(lang, str) or not lang.strip():
         raise SystemExit("lang: expected a non-empty language tag")
-    return lang
+    return lang.strip()
 
 
 def is_chinese_language(lang):

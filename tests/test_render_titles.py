@@ -84,6 +84,19 @@ class RenderTitles(unittest.TestCase):
                 self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
                 self.assertEqual("warning: headline:" in checked.stdout, chinese)
 
+    def test_surrounding_space_does_not_change_language(self):
+        story = article(steps={})
+        story["lang"] = "  ZH-hant  "
+        story["headline"] = "A" * 61
+        rendered = self.render(story)
+        self.assertEqual(rendered.returncode, 0, rendered.stderr)
+        page = self.output.read_text(encoding="utf-8")
+        self.assertIn('<html lang="ZH-hant">', page)
+        self.assertIn("模拟演示", page)
+        checked = run("check.py", self.log, self.story)
+        self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+        self.assertIn("warning: headline:", checked.stdout)
+
     @unittest.skipUnless(shutil.which("node"), "Node is needed to evaluate player JavaScript")
     def test_player_matches_the_rendered_language_tag(self):
         for lang, chinese in (("ZH-hant", True), ("zh-CN", True), ("en-US", False)):
