@@ -50,3 +50,23 @@ class ClaudeResponseIdentity(unittest.TestCase):
         self.assertEqual(run["derived"]["tokens"]["output"], 65)
         self.assertEqual([(turn["first_step"], turn["last_step"]) for turn in run["derived"]["turns"]],
                          [(1, 4), (5, 5)])
+
+    def test_null_assistant_text_does_not_discard_other_blocks(self):
+        rows = [
+            {"type": "user", "timestamp": "2026-01-01T00:00:00Z",
+             "message": {"content": "First request"}},
+            {"type": "assistant", "timestamp": "2026-01-01T00:00:01Z",
+             "message": {"model": "claude-sonnet-4-5", "usage": {"output_tokens": 4},
+                         "content": [{"type": "text", "text": None},
+                                     {"type": "text", "text": "  "},
+                                     {"type": "text", "text": "Keep this answer"}]}},
+        ]
+        with tempfile.TemporaryDirectory() as temp:
+            source, output = (Path(temp) / name for name in ("claude.jsonl", "run.json"))
+            source.write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
+            result = subprocess.run([sys.executable, SCRIPTS / "extract.py", source, "--home", temp,
+                                     "--no-git-identity", "-o", output], capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr.decode())
+            step, = json.loads(output.read_text(encoding="utf-8"))["steps"]
+        self.assertEqual(step["messages"], ["Keep this answer"])
+        self.assertEqual(step["output"], 4)

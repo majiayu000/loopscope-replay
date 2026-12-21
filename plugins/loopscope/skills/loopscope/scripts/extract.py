@@ -452,8 +452,10 @@ def parse_claude(rows, r):
                     continue
                 if block.get("type") == "thinking":
                     step["reasoning_blocks"] += 1
-                elif block.get("type") == "text" and block.get("text", "").strip():
-                    step["messages"].append(r.clean(block["text"], "assistant message"))
+                elif block.get("type") == "text":
+                    text = block.get("text")
+                    if isinstance(text, str) and text.strip():
+                        step["messages"].append(r.clean(text, "assistant message"))
                 elif block.get("type") == "tool_use":
                     step["calls"].append(claude_tool(r, block, results.get(block.get("id")), structured.get(block.get("id"))))
     for s in steps:
