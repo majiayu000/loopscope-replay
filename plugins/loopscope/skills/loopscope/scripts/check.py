@@ -18,7 +18,7 @@ import re
 import sys
 from pathlib import Path
 
-from build import inline_code_delimiters, is_chinese_language, widget_problems
+from build import article_language, inline_code_delimiters, is_chinese_language, widget_problems
 from privacy import require_clean
 
 NUMBER = re.compile(r"(?<![\w.])\$?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(?![\w.]*\.\d)")
@@ -165,7 +165,7 @@ def main():
         if hit:
             problems.append(f"{where}: {hit.group(0)!r} is jargon; keep the story plain and leave tokens, caching and reasoning to the appendix")
     # Text budget for a 30-second read: warnings, not failures.
-    zh = is_chinese_language(article.get("lang", "zh-CN"))
+    zh = is_chinese_language(article_language(article))
     unit = 1 if zh else 2.5            # Latin text needs about 2.5x the characters
     budget = [("headline", [article.get("headline", "")], 60), ("summary", list(summary.values()), 90),
               ("phases[].title", [ph.get("title", "") for ph in phases], 14),
