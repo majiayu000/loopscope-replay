@@ -323,8 +323,8 @@ dialog canvas{width:100%;display:block;margin:16px 0;border-radius:12px}
     turn: n => `第 ${n} 轮`, running: t => `这次会话还在进行中。本页是截至 ${t} 的快照，之后发生的事不在这里。`, unfinished: t => `这次会话没有正常结束（最后记录于 ${t}），可能被中断或仍在等待。`, you: n => `你说（第 ${n} 轮开始）`, phase: (k, t) => `阶段 ${k} · ${t}`, reported: r => `日志记录的原因：${r}`, extra: v => `比正常多花约 ${v}`,
     ev: {
       cold_start: ['冷启动', '会话的第一次调用，这段对话还没有缓存，只有各会话共用的开头可能命中。'],
-      server_miss: ['缓存未命中（原因待确认）', '和上一步间隔很短、模型没变、也没有压缩，这段对话的缓存却整段没命中。日志不记录原因。按 OpenAI 文档，缓存只存在单台服务器上，请求被分到没有这份缓存的机器时就会这样，这里是推断。'],
-      long_gap: ['间隔太久，缓存过期', '距上一步超过 30 分钟（OpenAI 文档写的复用期），缓存多半已经过期。'],
+      server_miss: ['缓存复用较少', '模型未变，也未记录上下文压缩。仅凭缓存计数无法确定原因。'],
+      long_gap: ['长间隔后缓存复用较少', '两次调用的间隔超过回放判定阈值。仅凭时间无法确认缓存已过期。'],
       after_compaction: ['上下文刚被压缩', '压缩改写了前面的历史，请求开头变了，之前的缓存对不上。'],
       model_switch: ['换了模型', '缓存不能跨模型复用。'],
       prefix_changed: ['前面的内容变了', '只命中了开头一部分，之后的内容和上一次请求不再一致。']
@@ -342,8 +342,8 @@ dialog canvas{width:100%;display:block;margin:16px 0;border-radius:12px}
     turn: n => `turn ${n}`, running: t => `This session is still running. This page is a snapshot as of ${t}.`, unfinished: t => `This session did not finish normally (last activity ${t}); it may have been interrupted.`, you: n => `you said (start of turn ${n})`, phase: (k, t) => `Stage ${k} · ${t}`, reported: r => `reason logged by the agent: ${r}`, extra: v => `about ${v} more than usual`,
     ev: {
       cold_start: ['Cold start', 'First call of the session: nothing of this conversation is cached yet; only the prefix shared by all sessions may hit.'],
-      server_miss: ['Cache miss (cause unknown)', 'Short gap, same model, no compaction, yet none of this conversation was served from cache. The log gives no reason. Per OpenAI docs a cache lives on one machine; a request routed elsewhere misses. This is an inference.'],
-      long_gap: ['Gap too long, cache expired', 'More than 30 minutes (OpenAI\'s documented reuse window) since the previous call.'],
+      server_miss: ['Low cache reuse', 'The model stayed the same and no compaction was recorded. The cache counters alone do not identify the cause.'],
+      long_gap: ['Low cache reuse after a long gap', 'The gap between calls exceeded the replay threshold. The timing alone does not prove the cache expired.'],
       after_compaction: ['Context was just compacted', 'Compaction rewrote the history, so the prompt no longer starts the same way.'],
       model_switch: ['Model changed', 'Caches are not shared across models.'],
       prefix_changed: ['Earlier content changed', 'Only the beginning matched; later content differs from the previous request.']

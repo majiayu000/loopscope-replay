@@ -149,6 +149,12 @@ def new_call(tool):
 
 
 # ---------------------------------------------------------------- Codex
+def codex_automated(meta):
+    """Use the same unattended-run classification in the picker and the export."""
+    return (meta.get("originator") == "codex_exec" or meta.get("source") == "exec"
+            or isinstance(meta.get("source"), dict))
+
+
 def parse_codex(rows, r):
     meta = next(x["payload"] for x in rows if x["type"] == "session_meta")
     turn = next((x["payload"] for x in rows if x["type"] == "turn_context"), {})
@@ -292,8 +298,8 @@ def parse_codex(rows, r):
         "agent": "Codex CLI", "agent_version": meta.get("cli_version"), "originator": meta.get("originator"),
         "model": model, "context_window": (start.get("payload") or {}).get("model_context_window"),
         "last_ts": last_ts,
-        "t0": t0, "end": end, "active_s": active, "finished": finished, "automated":
-            meta.get("originator") == "codex_exec" or isinstance(meta.get("source"), dict),
+        "t0": t0, "end": end, "active_s": active, "finished": finished,
+        "automated": codex_automated(meta),
         "task": task, "prompts": prompts, "context": context, "steps": steps,
         "events": events, "long_gap_s": 1800,  # OpenAI: GPT-5.6+ cached prefixes stay reusable 30 min after last use
     }
@@ -468,15 +474,14 @@ def parse_claude(rows, r):
             input_tokens, output_tokens = u.get("input_tokens"), u.get("output_tokens")
             # One API response is logged as several lines with the same usage; keep the maximum.
             cc = u.get("cache_creation") or {}
-            w1h = cc.get("ephemeral_1h_input_tokens") or 0
-            w5m = cc.get("ephemeral_5m_input_tokens")
-            if w5m is None:
-                w5m = (u.get("cache_creation_input_tokens") or 0) - w1h
+            step["_writes"] = max(step.get("_writes", 0), u.get("cache_creation_input_tokens") or 0)
             step["fresh_in"] = max(step.get("fresh_in", 0), 0 if input_tokens is None else input_tokens)
             step["cached"] = max(step["cached"], u.get("cache_read_input_tokens") or 0)
-            step["write_5m"] = max(step["write_5m"], w5m)
-            step["write_1h"] = max(step["write_1h"], w1h)
-            step["input"] = step["fresh_in"] + step["cached"] + step["write_5m"] + step["write_1h"]
+            w5m = cc.get("ephemeral_5m_input_tokens")
+            if w5m is not None:  # an explicit zero is a measurement, not a gap to fill in
+                step["_measured_5m"] = True
+                step["write_5m"] = max(step["write_5m"], w5m)
+            step["write_1h"] = max(step["write_1h"], cc.get("ephemeral_1h_input_tokens") or 0)
             step["output"] = max(step["output"], 0 if output_tokens is None else output_tokens)
             step["reasoning"] = max(step["reasoning"], (u.get("output_tokens_details") or {}).get("thinking_tokens") or 0)
             reason = ((m.get("diagnostics") or {}).get("cache_miss_reason") or {}).get("type")
@@ -493,7 +498,12 @@ def parse_claude(rows, r):
                 elif block.get("type") == "tool_use":
                     step["calls"].append(claude_tool(r, block, results.get(block.get("id")), structured.get(block.get("id"))))
     for s in steps:
-        s.pop("fresh_in", None)
+        # A fragment may report only the aggregate. Infer the short-lived
+        # remainder once, after collecting any hourly writes for this response.
+        inferred = s.pop("_writes") - s["write_1h"]
+        if not s.pop("_measured_5m", False):
+            s["write_5m"] = max(0, inferred)
+        s["input"] = s.pop("fresh_in") + s["cached"] + s["write_5m"] + s["write_1h"]
     active = None
     for n, (first_step, last_step) in turn_bounds(steps):
         # A lone response with no recorded request has no interval to measure.
@@ -607,6 +617,7 @@ def finish(parsed):
     }
     # Only show a session total when every step could be priced.
     priced = bool(steps) and all(s["cost_usd"] is not None for s in steps)
+    total = 0.0
     if priced:
         parts = {"fresh": 0.0, "cache_write": 0.0, "cached": 0.0, "output": 0.0}
         for s in steps:
@@ -635,8 +646,9 @@ def finish(parsed):
         peak = derived["max_window_pct"]
         if s["window_pct"] is not None and (peak is None or s["window_pct"] > peak):
             derived["max_window_pct"] = s["window_pct"]
-        if priced and derived["cost_usd"]["total"]:
-            s["cost_pct"] = round(100 * s["cost_usd"] / derived["cost_usd"]["total"], 1)
+        # The four-decimal display total can round even a positive estimate to zero.
+        if total:
+            s["cost_pct"] = round(100 * s["cost_usd"] / total, 1)
         s["cache_event"] = cache_event(s, prev, nxt, s["step"] in compacted_before, shared, parsed["long_gap_s"],
                                        prices.get(s["model"]))
     by_type = {}
