@@ -213,6 +213,18 @@ def runs_tests(command):
                       else HELP_OPTIONS if runner.endswith("unittest")
                       else HELP_OPTIONS | {"--no-run"} if runner.startswith("cargo ") else ())
     args = command[match.end("runner"):]
+    if runner in {"npm test", "npm run test"}:
+        # npm's own single informational option does not invoke the test script.
+        # Do not infer behavior for combinations, config values or forwarded flags.
+        try:
+            npm_args = shlex.split(args)
+        except ValueError:
+            return False
+        if len(npm_args) == 1 and npm_args[0] in {
+            "-h", "--help", "-?", "--usage", "--version", "-v", "--versions",
+            "--help=true", "--usage=true", "--version=true", "--versions=true",
+        }:
+            return False
     if runner == "go test" and ("-c" in args or "list" in args or "-h" in args):
         try:
             if go_information_only(shlex.split(args)):
