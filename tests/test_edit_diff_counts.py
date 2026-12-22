@@ -34,3 +34,29 @@ class EditCounts(unittest.TestCase):
             "diff": "--- a/sample.txt\n+++ b/sample.txt\n@@ -1,1 +1,2 @@\n-old\n+new\n+more\n context",
         })
         self.assertEqual(raw.calls, 2)  # one for counts, one for the bounded preview
+
+    def test_hunk_content_is_not_confused_with_file_headers(self):
+        raw = ("--- a/sample.txt\n+++ b/sample.txt\n"
+               "@@ -1,2 +1,2 @@\n--- old content\n+++ new content\n same\n")
+        result = edit(Identity(), "sample.txt", "update", raw)
+        self.assertEqual((result["added"], result["removed"]), (1, 1),
+                         "hunk lines mistaken for file headers")
+
+    def test_completed_hunk_does_not_count_the_next_file_headers(self):
+        first = ("--- a/first\n+++ b/first\n@@ -1 +1 @@\n"
+                 "--- old\n\\ No newline at end of file\n"
+                 "+++ new\n\\ No newline at end of file\n")
+        second = ("--- a/second\n+++ b/second\n@@ -2,0 +3,1 @@\n"
+                  "+++ added\n@@ -4,1 +4,0 @@\n--- removed\n")
+        for separator in ("", "diff --git a/second b/second\n"):
+            with self.subTest(separator=separator):
+                result = edit(Identity(), "sample.txt", "update", first + separator + second)
+                self.assertEqual((result["added"], result["removed"]), (2, 2),
+                                 "hunk transitions mistaken for file headers")
+
+    def test_headerless_and_malformed_diffs_keep_approximate_counts(self):
+        for raw in ("--- header\n+++ header\n+new\n-old\n",
+                    "@@ invalid header\n--- header\n+++ header\n+new\n-old\n"):
+            with self.subTest(raw=raw):
+                result = edit(Identity(), "sample.txt", "update", raw)
+                self.assertEqual((result["added"], result["removed"]), (1, 1))
