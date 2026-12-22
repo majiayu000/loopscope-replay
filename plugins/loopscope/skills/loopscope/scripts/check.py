@@ -16,6 +16,7 @@ Exits non-zero and lists each problem with its location.
 import json
 import re
 import sys
+from functools import lru_cache
 from pathlib import Path
 
 from build import article_language, inline_code_delimiters, is_chinese_language, widget_problems
@@ -118,6 +119,12 @@ def main():
             problems.append(f"external[{i}]: {fact.get('value')!r} has no source")
         else:
             numbers_in(fact.get("value"), allowed)
+    # The evidence set is now fixed. Repeated displayed quantities often recur
+    # in summaries and step notes; cache by value and shown precision.
+    @lru_cache(maxsize=1024)
+    def has_evidence(value, decimals):
+        return supported(value, decimals, allowed)
+
     for where, text in texts(article):
         # The player tooltip is plain text: backticks are visible there.
         prose = text if where == "player_title" else mask_inline_code(text)
@@ -128,7 +135,7 @@ def main():
             x = float(whole + ("." + frac if frac else ""))
             if not frac and x <= 20:
                 continue
-            if not supported(x, len(frac or ""), allowed):
+            if not has_evidence(x, len(frac or "")):
                 start = max(0, m.start() - 20)
                 problems.append(f"{where}: {m.group(0)!r} not found in run.json (…{text[start:m.end() + 20]}…)")
     steps = {str(s["step"]) for s in run["steps"]}
