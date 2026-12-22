@@ -477,7 +477,10 @@ def parse_claude(rows, r):
             step["_writes"] = max(step.get("_writes", 0), u.get("cache_creation_input_tokens") or 0)
             step["fresh_in"] = max(step.get("fresh_in", 0), 0 if input_tokens is None else input_tokens)
             step["cached"] = max(step["cached"], u.get("cache_read_input_tokens") or 0)
-            step["write_5m"] = max(step["write_5m"], cc.get("ephemeral_5m_input_tokens") or 0)
+            w5m = cc.get("ephemeral_5m_input_tokens")
+            if w5m is not None:  # an explicit zero is a measurement, not a gap to fill in
+                step["_measured_5m"] = True
+                step["write_5m"] = max(step["write_5m"], w5m)
             step["write_1h"] = max(step["write_1h"], cc.get("ephemeral_1h_input_tokens") or 0)
             step["output"] = max(step["output"], 0 if output_tokens is None else output_tokens)
             step["reasoning"] = max(step["reasoning"], (u.get("output_tokens_details") or {}).get("thinking_tokens") or 0)
@@ -497,7 +500,9 @@ def parse_claude(rows, r):
     for s in steps:
         # A fragment may report only the aggregate. Infer the short-lived
         # remainder once, after collecting any hourly writes for this response.
-        s["write_5m"] = max(s["write_5m"], s.pop("_writes") - s["write_1h"])
+        inferred = s.pop("_writes") - s["write_1h"]
+        if not s.pop("_measured_5m", False):
+            s["write_5m"] = max(0, inferred)
         s["input"] = s.pop("fresh_in") + s["cached"] + s["write_5m"] + s["write_1h"]
     active = None
     for n, (first_step, last_step) in turn_bounds(steps):
