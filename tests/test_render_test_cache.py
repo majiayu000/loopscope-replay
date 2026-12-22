@@ -31,3 +31,24 @@ class RenderTestCache(unittest.TestCase):
             self.assertIn("2 test runs", page)
             self.assertIn("[[1, 1], [2, 0], [3, 0], [4, 0]]", page)
             self.assertEqual(observed, 2)
+
+    def test_cargo_nonexecution_does_not_appear_as_test_evidence(self):
+        from test_pipeline import run
+
+        with tempfile.TemporaryDirectory() as directory:
+            log, story, output = [Path(directory) / name for name in ("run.json", "article.json", "out.html")]
+            steps = [
+                {"step": 1, "calls": [{"edits": [{"path": "src/lib.rs"}], "commands": []}]},
+                {"step": 2, "calls": [{"edits": [], "commands": [
+                    {"cmd": cmd, "exit_code": 0} for cmd in
+                    ("cargo test --help", "cargo nextest r --no-run", "cargo nextest run -h")
+                ]}]},
+            ]
+            log.write_text(json.dumps({"agent": "Demo", "steps": steps}), encoding="utf-8")
+            story.write_text(json.dumps(article(phases=[{"title": "Fix", "steps": [1, 2]}])), encoding="utf-8")
+            res = run("build.py", log, story, "-o", output)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            page = output.read_text(encoding="utf-8")
+            self.assertIn("const tests = [];", page)
+            self.assertIn('"state": "unverified"', page)
+            self.assertNotIn("3 test runs", page)

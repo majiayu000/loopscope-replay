@@ -43,3 +43,16 @@ class CollectionEvidenceTests(unittest.TestCase):
         for cmd in ("cargo test --lib", "cargo test -- --skip=no-run"):
             with self.subTest(cmd=cmd):
                 self.assertEqual(review({"edit": True}, {cmd: 0})["state"], "test")
+
+    def test_cargo_runner_help_does_not_verify_an_edit(self):
+        for cmd in ("cargo test --help", "cargo test -h",
+                    "cd src && /usr/bin/cargo test '--help'",
+                    "cargo nextest run --help", "cargo nextest r -h",
+                    "cargo nextest run --no-run", "cargo nextest r '--no-run'"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(review({"edit": True}, {cmd: 0})["state"], "unverified")
+        for cmd in ("cargo test --lib", "cargo test -- --skip=--help",
+                    "cargo test -- --ignored", "cargo nextest run -p parser",
+                    "cargo nextest r --filter-expr 'test(--help)'"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(review({"edit": True}, {cmd: 0})["state"], "test")
