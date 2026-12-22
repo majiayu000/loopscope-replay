@@ -36,3 +36,10 @@ class TailBoundary(unittest.TestCase):
             self.assertEqual(tail_lines(path, len(b'{"second":2}')), [{"second": 2}])
             self.assertEqual(tail_lines(path, len(b'{"second":2}') - 1), [])
             self.assertEqual(tail_lines(path), [{"first": 1}, {"second": 2}])
+
+    def test_carriage_return_inside_json_is_not_a_record_boundary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "tail.jsonl"
+            path.write_bytes(b'{"first":1}\r\n{"second":\r 2}\r\n')
+            self.assertEqual(tail_lines(path), [{"first": 1}, {"second": 2}],
+                             "tail scan dropped a record with JSON carriage-return whitespace")

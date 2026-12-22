@@ -72,7 +72,7 @@ def tail_lines(path, limit=120_000):
             partial = f.read(1) != b"\n"
         chunk = f.read(limit)
     out = []
-    for line in chunk.splitlines()[1 if partial else 0:]:
+    for line in chunk.split(b"\n")[1 if partial else 0:]:
         try:
             record = json.loads(line)
         except ValueError:
