@@ -38,11 +38,11 @@ It exits when it sees something secret-looking; tell the user, do not work aroun
 - `derived.turns[]`: one entry per user turn (`prompt`, `first_step`, `last_step`, `model`, `gap_before_s`). `prompt` is what the user said to start that turn (redacted, trimmed); the player shows it at the turn's first step. Use it to explain why the work changed direction. A turn is one user message and everything the agent did until it answered; each step re-sends the whole conversation so far.
 - `steps[].cache_event`: set when a step was served from cache much less than its previous step's prompt would allow. `type` is decided from what the log shows:
   - `cold_start`: first call of the session.
-  - `long_gap`: more than 30 minutes since the previous call (OpenAI's documented reuse window for GPT-5.6+).
+  - `long_gap`: the gap since the previous call passed the replay threshold: 30 minutes for Codex, 60 for Claude Code. The timing alone does not prove the cache expired.
   - `after_compaction`: the context was compacted just before.
   - `model_switch`: the model changed.
   - `prefix_changed`: part of the prompt still hit; content after that point changed.
-  - `server_miss`: short gap, same model, no compaction, and nothing beyond the prefix every session shares was cached. The log gives no reason; per OpenAI's docs a cache lives on one machine, so a request routed elsewhere misses. Present this as the likely explanation, not a certainty.
+  - `server_miss`: short gap, same model, no compaction, and nothing beyond the prefix every session shares was cached. The counters do not identify the cause. For Codex, OpenAI's docs say a cache lives on one machine, so a request routed elsewhere misses; present that as a possible explanation, not a certainty.
   Claude Code sometimes logs why a cache missed; it is in `reported_reason` (e.g. `tools_changed`, `model_changed`). Prefer it over the inferred `type` when present.
   Each has `gap_s`, `prev_hit_pct`, `next_hit_pct`, `recovered_next`, `same_model` and `extra_cost_usd` (cost above what the call would have cost had the previous prompt been cached). The player already shows these; your note should say what it meant for this session, e.g. how much of the total it cost.
 - If the session is long, read `derived` and the steps around notable moments (failed commands, edits, big `input_delta`, `cache_event`s, compactions, turn boundaries) rather than every step.
