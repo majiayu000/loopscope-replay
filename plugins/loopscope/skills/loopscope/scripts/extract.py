@@ -266,25 +266,32 @@ def parse_codex(rows, r):
     if steps and (pending["messages"] or pending["calls"]):
         steps[-1]["messages"] += pending["messages"]
         steps[-1]["calls"] += pending["calls"]
-    active, open_at = None, None
+    # Summarize lifecycle order, elapsed intervals and timestamp extrema together.
+    active, open_at, end, last_ts = None, None, None, None
+    finished = False
     for x in rows:
         kind = (x.get("payload") or {}).get("type") if x["type"] == "event_msg" else None
-        if kind == "task_started":
-            open_at = ts(x["timestamp"])
-        elif kind in ("task_complete", "turn_aborted") and open_at is not None:
-            active = (0.0 if active is None else active) + (ts(x["timestamp"]) - open_at)
-            open_at = None
-    kinds = [(x.get("payload") or {}).get("type") for x in rows if x["type"] == "event_msg"]
-    starts_ = [i for i, k in enumerate(kinds) if k == "task_started"]
-    ends_ = [i for i, k in enumerate(kinds) if k in ("task_complete", "turn_aborted")]
-    finished = bool(ends_) and (not starts_ or ends_[-1] > starts_[-1])
-    terminal_times = (ts(x["timestamp"]) for x in rows if x["type"] == "event_msg"
-                      and (x.get("payload") or {}).get("type") in ("task_complete", "turn_aborted"))
-    end = max(terminal_times, default=steps[-1]["t_abs"] if steps else None)
+        stamp = x.get("timestamp")
+        if stamp or kind in ("task_started", "task_complete", "turn_aborted"):
+            instant = ts(x["timestamp"])
+            if last_ts is None or instant > last_ts:
+                last_ts = instant
+            if kind == "task_started":
+                open_at = instant
+                finished = False
+            elif kind in ("task_complete", "turn_aborted"):
+                if open_at is not None:
+                    active = (0.0 if active is None else active) + (instant - open_at)
+                    open_at = None
+                if end is None or instant > end:
+                    end = instant
+                finished = True
+    if end is None and steps:
+        end = steps[-1]["t_abs"]
     return {
         "agent": "Codex CLI", "agent_version": meta.get("cli_version"), "originator": meta.get("originator"),
         "model": model, "context_window": (start.get("payload") or {}).get("model_context_window"),
-        "last_ts": max((ts(x["timestamp"]) for x in rows if x.get("timestamp")), default=None),
+        "last_ts": last_ts,
         "t0": t0, "end": end, "active_s": active, "finished": finished, "automated":
             meta.get("originator") == "codex_exec" or isinstance(meta.get("source"), dict),
         "task": task, "prompts": prompts, "context": context, "steps": steps,
