@@ -16,7 +16,7 @@ import sys
 import time
 from pathlib import Path
 
-from extract import claude_finished, claude_prompt
+from extract import claude_finished, claude_prompt, codex_automated
 from privacy import SECRET
 
 RUNNING_S = 600
@@ -110,7 +110,7 @@ def codex(path):
     head = head_lines(path, stop=find_prompt)
     meta = next((x["payload"] for x in head if x.get("type") == "session_meta"
                  and isinstance(x.get("payload"), dict)), {})
-    automated = meta.get("originator") == "codex_exec" or isinstance(meta.get("source"), dict) or meta.get("source") == "exec"
+    automated = codex_automated(meta)
     tail = tail_lines(path)
     last_lifecycle = next(
         (kind for x in reversed(tail) if x.get("type") == "event_msg"

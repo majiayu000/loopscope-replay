@@ -149,6 +149,12 @@ def new_call(tool):
 
 
 # ---------------------------------------------------------------- Codex
+def codex_automated(meta):
+    """Use the same unattended-run classification in the picker and the export."""
+    return (meta.get("originator") == "codex_exec" or meta.get("source") == "exec"
+            or isinstance(meta.get("source"), dict))
+
+
 def parse_codex(rows, r):
     meta = next(x["payload"] for x in rows if x["type"] == "session_meta")
     turn = next((x["payload"] for x in rows if x["type"] == "turn_context"), {})
@@ -292,8 +298,8 @@ def parse_codex(rows, r):
         "agent": "Codex CLI", "agent_version": meta.get("cli_version"), "originator": meta.get("originator"),
         "model": model, "context_window": (start.get("payload") or {}).get("model_context_window"),
         "last_ts": last_ts,
-        "t0": t0, "end": end, "active_s": active, "finished": finished, "automated":
-            meta.get("originator") == "codex_exec" or isinstance(meta.get("source"), dict),
+        "t0": t0, "end": end, "active_s": active, "finished": finished,
+        "automated": codex_automated(meta),
         "task": task, "prompts": prompts, "context": context, "steps": steps,
         "events": events, "long_gap_s": 1800,  # OpenAI: GPT-5.6+ cached prefixes stay reusable 30 min after last use
     }
