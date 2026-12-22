@@ -190,6 +190,8 @@ def go_information_only(args):
                 break  # The test binary stops parsing at a positional argument.
             continue
         name, equals, value = arg.lstrip("-").partition("=")
+        if name in {"h", "help"} and not equals:
+            return True
         if test_args and not name.startswith("test."):
             continue
         if name == "c" and not test_args:
@@ -211,7 +213,7 @@ def runs_tests(command):
                       else HELP_OPTIONS if runner.endswith("unittest")
                       else HELP_OPTIONS | {"--no-run"} if runner.startswith("cargo ") else ())
     args = command[match.end("runner"):]
-    if runner == "go test" and ("-c" in args or "list" in args):
+    if runner == "go test" and ("-c" in args or "list" in args or "-h" in args):
         try:
             if go_information_only(shlex.split(args)):
                 return False

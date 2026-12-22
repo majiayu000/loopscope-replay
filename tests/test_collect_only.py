@@ -96,3 +96,16 @@ class CollectionEvidenceTests(unittest.TestCase):
                     "go test -args -test.list=. -test.list="):
             with self.subTest(cmd=cmd):
                 self.assertEqual(review({"edit": True}, {cmd: 0})["state"], "test")
+
+    def test_go_help_does_not_verify_an_edit(self):
+        for cmd in ("go test -args -h", "go test -args --help",
+                    "go test -args -help", "go test -args --h",
+                    "go test -h", "go test --help", "go test -help",
+                    "go test -args -test.run . -help"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(review({"edit": True}, {cmd: 0})["state"], "unverified")
+        for cmd in ("go test -run -help", "go test -args -test.run=-help",
+                    "go test -args -test.run -h",
+                    "go test -args positional -help", "go test -args -- -help"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(review({"edit": True}, {cmd: 0})["state"], "test")
