@@ -82,3 +82,17 @@ class CollectionEvidenceTests(unittest.TestCase):
                     "go test -args -test.run=-c"):
             with self.subTest(cmd=cmd):
                 self.assertEqual(review({"edit": True}, {cmd: 0})["state"], "test")
+
+    def test_go_list_only_does_not_verify_an_edit(self):
+        for cmd in ("go test -list .", "go test ./... -list=Test",
+                    "go test -test.list=Test", "go test --list Test",
+                    "go test -args -test.list=Test", "go test -list '' -list .",
+                    "go test -list -c"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(review({"edit": True}, {cmd: 0})["state"], "unverified")
+        for cmd in ("go test -list ''", "go test -list . -list=",
+                    "go test -run -list", "go test -run=-list",
+                    "go test -args -test.run=-list",
+                    "go test -args -test.list=. -test.list="):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(review({"edit": True}, {cmd: 0})["state"], "test")

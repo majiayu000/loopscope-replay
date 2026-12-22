@@ -174,21 +174,32 @@ GO_VALUE_OPTIONS = {
 }
 
 
-def go_compile_only(args):
+def go_information_only(args):
     compile_only = False
+    list_pattern = ""
+    test_args = False
     tokens = iter(args)
     for arg in tokens:
-        if arg in {"-args", "--args", "--"}:
+        if arg == "--":
             break
+        if arg in {"-args", "--args"} and not test_args:
+            test_args = True
+            continue
         if not arg.startswith("-"):
+            if test_args:
+                break  # The test binary stops parsing at a positional argument.
             continue
         name, equals, value = arg.lstrip("-").partition("=")
-        if name == "c":
+        if test_args and not name.startswith("test."):
+            continue
+        if name == "c" and not test_args:
             # Go boolean flags may be explicitly disabled or repeated.
             compile_only = not equals or value in {"1", "t", "T", "true", "TRUE", "True"}
+        elif name in {"list", "test.list"}:
+            list_pattern = value if equals else next(tokens, "")
         elif not equals and name.removeprefix("test.") in GO_VALUE_OPTIONS:
             next(tokens, None)
-    return compile_only
+    return compile_only or bool(list_pattern)
 
 
 def runs_tests(command):
@@ -200,9 +211,9 @@ def runs_tests(command):
                       else HELP_OPTIONS if runner.endswith("unittest")
                       else HELP_OPTIONS | {"--no-run"} if runner.startswith("cargo ") else ())
     args = command[match.end("runner"):]
-    if runner == "go test" and "-c" in args:
+    if runner == "go test" and ("-c" in args or "list" in args):
         try:
-            if go_compile_only(shlex.split(args)):
+            if go_information_only(shlex.split(args)):
                 return False
         except ValueError:
             return False
