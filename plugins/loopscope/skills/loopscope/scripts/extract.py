@@ -79,10 +79,12 @@ def ts(s):
 
 
 def preview(text, head=14, tail=6, width=160):
-    lines = [line[:width] for line in text.splitlines()]
+    lines = text.splitlines()
     if len(lines) <= head + tail:
-        return "\n".join(lines)
-    return "\n".join(lines[:head] + [f"… {len(lines) - head - tail} lines omitted …"] + lines[-tail:])
+        return "\n".join(line[:width] for line in lines)
+    visible_head = [line[:width] for line in lines[:head]]
+    visible_tail = [line[:width] for line in lines[-tail:]] if tail else []
+    return "\n".join(visible_head + [f"… {len(lines) - head - tail} lines omitted …"] + visible_tail)
 
 
 # Code-signing identities carry a real name and an Apple team ID.
