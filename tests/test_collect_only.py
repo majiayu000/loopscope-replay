@@ -109,3 +109,15 @@ class CollectionEvidenceTests(unittest.TestCase):
                     "go test -args positional -help", "go test -args -- -help"):
             with self.subTest(cmd=cmd):
                 self.assertEqual(review({"edit": True}, {cmd: 0})["state"], "test")
+
+    def test_npm_information_does_not_verify_an_edit(self):
+        for cmd in ("npm test --help", "npm test -h", "npm run test --version",
+                    "npm test -v", "npm test --usage", "npm test --versions",
+                    "npm test '-?'", "npm test --help=true"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(review({"edit": True}, {cmd: 0})["state"], "unverified")
+        for cmd in ("npm test -- --help", "npm test -- -v",
+                    "npm test --help=false", "npm test --version=false",
+                    "npm test --help --help=false", "npm test --prefix --help"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(review({"edit": True}, {cmd: 0})["state"], "test")
