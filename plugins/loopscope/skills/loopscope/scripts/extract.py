@@ -294,11 +294,32 @@ def parse_codex(rows, r):
 
 def edit(r, path, change, diff):
     added = removed = 0
+    old_left = new_left = 0
     for line in diff.splitlines():
-        if line.startswith("+") and not line.startswith("+++"):
-            added += 1
-        elif line.startswith("-") and not line.startswith("---"):
-            removed += 1
+        # Within a valid hunk, repeated +/- characters belong to the changed
+        # text, not to file headers. Exhaust each side independently so the
+        # next file's headers are excluded even in a concatenated bare diff.
+        if line.startswith("@@ "):
+            hunk = re.match(r"^@@ -[0-9]+(?:,([0-9]+))? \+[0-9]+(?:,([0-9]+))? @@(?: |$)", line)
+            old_left = new_left = 0
+            if hunk:
+                try:
+                    old_left, new_left = (int(count or "1") for count in hunk.groups())
+                except ValueError:
+                    old_left = new_left = 0
+        elif line.startswith("diff --git "):
+            old_left = new_left = 0
+        elif line.startswith(" "):
+            old_left = max(0, old_left - 1)
+            new_left = max(0, new_left - 1)
+        elif line.startswith("+"):
+            if new_left or not line.startswith("+++"):
+                added += 1
+            new_left = max(0, new_left - 1)
+        elif line.startswith("-"):
+            if old_left or not line.startswith("---"):
+                removed += 1
+            old_left = max(0, old_left - 1)
     return {
         "path": r.path(path), "change": change, "added": added, "removed": removed,
         "diff": r.clean(preview(diff, 30, 4), "diff"),
