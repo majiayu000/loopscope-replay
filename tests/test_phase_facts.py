@@ -39,3 +39,25 @@ class PhaseFacts(unittest.TestCase):
                          {"commands": 0, "edits": 1, "failed": 0, "tests": 0,
                           "last_failed": False, "unknown": 0})
         self.assertIs(build.phase_facts(run, 1, 2)["last_failed"], False)
+
+    def test_flow_indexes_ordered_steps_once_and_keeps_exact_cards(self):
+        steps = CountedSteps([
+            {"step": n, "calls": [call([("pytest", n % 3), ("echo", None)], [str(n % 4)])]}
+            for n in range(1, 129)
+        ])
+        phases = [{"title": str(i), "steps": [i * 8 + 1, i * 8 + 8]} for i in range(16)]
+        phases += [{"title": "overlap", "steps": [11, 33]}, {"title": "empty", "steps": [300, 301]}]
+        article = {"phases": phases}
+        expected = build.flow(article, {"steps": list(steps)}, False)
+        steps.visits = 0
+        actual = build.flow(article, {"steps": steps}, False)
+        self.assertEqual(actual, expected)
+        self.assertLessEqual(steps.visits, len(steps))
+
+    def test_flow_keeps_original_command_order_for_unsorted_steps(self):
+        steps = [{"step": n, "calls": [call([("pytest", code)])]}
+                 for n, code in [(2, 1), (1, 0), (2, None)]]
+        result = build.flow({"phases": [{"title": "Stage", "steps": [1, 2]}]}, {"steps": steps}, False)
+        self.assertIn('class="dot retried"', result)
+        self.assertIn("1 failed", result)
+        self.assertIn("3 test runs", result)
