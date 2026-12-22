@@ -468,15 +468,17 @@ def parse_claude(rows, r):
             input_tokens, output_tokens = u.get("input_tokens"), u.get("output_tokens")
             # One API response is logged as several lines with the same usage; keep the maximum.
             cc = u.get("cache_creation") or {}
-            w1h = cc.get("ephemeral_1h_input_tokens", 0)
-            w5m = cc.get("ephemeral_5m_input_tokens", u.get("cache_creation_input_tokens", 0) - w1h)
+            w1h = cc.get("ephemeral_1h_input_tokens") or 0
+            w5m = cc.get("ephemeral_5m_input_tokens")
+            if w5m is None:
+                w5m = (u.get("cache_creation_input_tokens") or 0) - w1h
             step["fresh_in"] = max(step.get("fresh_in", 0), 0 if input_tokens is None else input_tokens)
-            step["cached"] = max(step["cached"], u.get("cache_read_input_tokens", 0))
+            step["cached"] = max(step["cached"], u.get("cache_read_input_tokens") or 0)
             step["write_5m"] = max(step["write_5m"], w5m)
             step["write_1h"] = max(step["write_1h"], w1h)
             step["input"] = step["fresh_in"] + step["cached"] + step["write_5m"] + step["write_1h"]
             step["output"] = max(step["output"], 0 if output_tokens is None else output_tokens)
-            step["reasoning"] = max(step["reasoning"], (u.get("output_tokens_details") or {}).get("thinking_tokens", 0))
+            step["reasoning"] = max(step["reasoning"], (u.get("output_tokens_details") or {}).get("thinking_tokens") or 0)
             reason = ((m.get("diagnostics") or {}).get("cache_miss_reason") or {}).get("type")
             step["cache_reason"] = step["cache_reason"] or reason
             for block in m.get("content") or []:
