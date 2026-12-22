@@ -8,6 +8,7 @@ import html
 import json
 import re
 import shlex
+from bisect import bisect_left, bisect_right
 from functools import lru_cache
 from pathlib import Path
 
@@ -299,7 +300,20 @@ def flow(art, run, zh, classify=None):
     if not phases:
         return ""
     cards = []
-    facts = [phase_facts(run, *ph["steps"], classify=classify) for ph in phases]
+    # Sorted replay steps allow range selection without scanning every
+    # step for every phase. Preserve the input order for unsorted logs,
+    # since the final command's result affects the card state.
+    steps = run["steps"]
+    numbers = [step["step"] for step in steps]
+    if all(a <= b for a, b in zip(numbers, numbers[1:])):
+        facts = []
+        for ph in phases:
+            a, b = ph["steps"]
+            lo = bisect_left(numbers, a)
+            hi = bisect_right(numbers, b)
+            facts.append(phase_facts({"steps": steps[lo:hi]}, a, b, classify=classify))
+    else:
+        facts = [phase_facts(run, *ph["steps"], classify=classify) for ph in phases]
     last_active = max((i for i, f in enumerate(facts) if f["commands"]), default=-1)
     for i, (ph, f) in enumerate(zip(phases, facts)):
         a, b = ph["steps"]
