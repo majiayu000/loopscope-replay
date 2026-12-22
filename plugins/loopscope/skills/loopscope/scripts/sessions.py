@@ -100,11 +100,17 @@ def count_usage_records(path):
 
 
 def codex(path):
-    head = head_lines(path, stop=codex_prompt)
+    prompt = ""
+
+    def find_prompt(record):
+        nonlocal prompt
+        prompt = codex_prompt(record)
+        return bool(prompt)
+
+    head = head_lines(path, stop=find_prompt)
     meta = next((x["payload"] for x in head if x.get("type") == "session_meta"
                  and isinstance(x.get("payload"), dict)), {})
     automated = meta.get("originator") == "codex_exec" or isinstance(meta.get("source"), dict) or meta.get("source") == "exec"
-    prompt = next(filter(None, map(codex_prompt, head)), "")
     tail = tail_lines(path)
     last_lifecycle = next(
         (kind for x in reversed(tail) if x.get("type") == "event_msg"
