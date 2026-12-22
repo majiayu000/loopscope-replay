@@ -576,15 +576,25 @@ def finish(parsed):
     tot = {k: sum(s[k] for s in steps) for k in ("input", "cached", "fresh", "write_5m", "write_1h", "output", "reasoning")}
     tot["cache_write"] = tot["write_5m"] + tot["write_1h"]
     end, active = parsed["end"], parsed.get("active_s")
+    commands = failed_commands = lines_added = lines_removed = 0
+    edited_paths = set()
+    for step in steps:
+        for call in step["calls"]:
+            commands += len(call["commands"])
+            failed_commands += sum(m["exit_code"] not in (0, None) for m in call["commands"])
+            for e in call["edits"]:
+                edited_paths.add(e["path"])
+                lines_added += e["added"]
+                lines_removed += e["removed"]
     derived = {
         "steps": len(steps),
         "duration_s": round(end - t0, 1) if end is not None else None,
         "active_s": round(active, 1) if active is not None else None,
-        "commands": sum(len(c["commands"]) for s in steps for c in s["calls"]),
-        "failed_commands": sum(1 for s in steps for c in s["calls"] for m in c["commands"] if m["exit_code"] not in (0, None)),
-        "files_edited": len({e["path"] for s in steps for c in s["calls"] for e in c["edits"]}),
-        "lines_added": sum(e["added"] for s in steps for c in s["calls"] for e in c["edits"]),
-        "lines_removed": sum(e["removed"] for s in steps for c in s["calls"] for e in c["edits"]),
+        "commands": commands,
+        "failed_commands": failed_commands,
+        "files_edited": len(edited_paths),
+        "lines_added": lines_added,
+        "lines_removed": lines_removed,
         "tokens": tot,
         "cache_hit_pct": round(100 * tot["cached"] / tot["input"], 1) if tot["input"] else None,
         "first_input": steps[0]["input"] if steps else None,
