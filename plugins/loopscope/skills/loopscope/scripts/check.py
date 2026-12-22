@@ -14,8 +14,10 @@ Usage: python3 check.py RUN.json ARTICLE.json
 Exits non-zero and lists each problem with its location.
 """
 import json
+import math
 import re
 import sys
+from bisect import bisect_left
 from functools import lru_cache
 from pathlib import Path
 
@@ -88,12 +90,13 @@ def texts(article):
 
 
 def supported(x, decimals, allowed):
-    tol = 0.5 * 10 ** -decimals
-    for v in allowed:
-        # Same value at the shown precision, or a fraction (< 1) written as a percentage or cents.
-        if abs(v - x) <= tol + 1e-9 or (0 < v < 1 and abs(v * 100 - x) <= tol + 1e-9):
-            return True
-    return False
+    """Check the closest values in the sorted, expanded evidence index."""
+    if not math.isfinite(x):
+        return False
+    tol = 0.5 * 10 ** -decimals + 1e-9
+    pos = bisect_left(allowed, x)
+    return any(abs(allowed[i] - x) <= tol
+               for i in (pos - 1, pos) if 0 <= i < len(allowed))
 
 
 def main():
@@ -119,6 +122,9 @@ def main():
             problems.append(f"external[{i}]: {fact.get('value')!r} has no source")
         else:
             numbers_in(fact.get("value"), allowed)
+    # Index finite evidence once, including the existing percentage/cents rule.
+    allowed = sorted({v for v in allowed if math.isfinite(v)} |
+                     {v * 100 for v in allowed if 0 < v < 1})
     # The evidence set is now fixed. Repeated displayed quantities often recur
     # in summaries and step notes; cache by value and shown precision.
     @lru_cache(maxsize=1024)
