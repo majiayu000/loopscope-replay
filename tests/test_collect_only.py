@@ -56,3 +56,15 @@ class CollectionEvidenceTests(unittest.TestCase):
                     "cargo nextest r --filter-expr 'test(--help)'"):
             with self.subTest(cmd=cmd):
                 self.assertEqual(review({"edit": True}, {cmd: 0})["state"], "test")
+
+    def test_libtest_information_only_does_not_verify_an_edit(self):
+        for cmd in ("cargo test -- --list", "cargo test --lib -- --list --format terse",
+                    "cargo test -- --help", "cargo test -- '-h'",
+                    "cargo test -- --skip ignored --list"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(review({"edit": True}, {cmd: 0})["state"], "unverified")
+        for cmd in ("cargo test -- --skip --list", "cargo test -- --skip=--list",
+                    "cargo test -- --skip --help", "cargo test -- -- --list",
+                    "cargo test -- -- --help", "cargo test -- --ignored"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(review({"edit": True}, {cmd: 0})["state"], "test")

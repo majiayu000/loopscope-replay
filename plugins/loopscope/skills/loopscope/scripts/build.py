@@ -140,6 +140,26 @@ PYTEST_NONRUN_OPTIONS = HELP_OPTIONS | {
 }
 
 
+# libtest takes these option values separately as well as with an equals sign.
+LIBTEST_VALUE_OPTIONS = {
+    "--skip", "--test-threads", "--format", "--color", "--logfile",
+    "--shuffle-seed", "-Z",
+}
+LIBTEST_INFORMATION_OPTIONS = HELP_OPTIONS | {"--list"}
+
+
+def libtest_information_only(args):
+    tokens = iter(args)
+    for arg in tokens:
+        if arg == "--":
+            break
+        if arg in LIBTEST_VALUE_OPTIONS:
+            next(tokens, None)
+        elif arg in LIBTEST_INFORMATION_OPTIONS:
+            return True
+    return False
+
+
 def runs_tests(command):
     match = TEST_CMD.match(command)
     if not match:
@@ -149,10 +169,16 @@ def runs_tests(command):
                       else HELP_OPTIONS if runner.endswith("unittest")
                       else HELP_OPTIONS | {"--no-run"} if runner.startswith("cargo ") else ())
     args = command[match.end("runner"):]
-    if any(option in args for option in nonrun_options):
+    indicators = nonrun_options
+    if runner == "cargo test":
+        indicators |= LIBTEST_INFORMATION_OPTIONS
+    if any(option in args for option in indicators):
         try:
-            for arg in shlex.split(args):
+            tokens = iter(shlex.split(args))
+            for arg in tokens:
                 if arg == "--":
+                    if runner == "cargo test" and libtest_information_only(tokens):
+                        return False
                     break
                 if arg in nonrun_options:
                     return False
