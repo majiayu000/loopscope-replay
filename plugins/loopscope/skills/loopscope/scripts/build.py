@@ -160,6 +160,37 @@ def libtest_information_only(args):
     return False
 
 
+# The go command consumes separate arguments for these build/test flags.
+# A flag value such as "-run -c" is not the compile-only switch.
+GO_VALUE_OPTIONS = {
+    "asmflags", "bench", "benchtime", "blockprofile", "blockprofilerate",
+    "buildmode", "compiler", "count", "covermode", "coverpkg", "cpu",
+    "cpuprofile", "exec", "fuzz", "fuzzminimizetime", "fuzztime",
+    "gccgoflags", "gcflags", "installsuffix", "ldflags", "list",
+    "memprofile", "memprofilerate", "mod", "modfile", "mutexprofile",
+    "mutexprofilefraction", "o", "outputdir", "overlay", "p",
+    "parallel", "pgo", "pkgdir", "run", "shuffle", "skip", "tags",
+    "timeout", "toolexec", "trace", "vet",
+}
+
+
+def go_compile_only(args):
+    compile_only = False
+    tokens = iter(args)
+    for arg in tokens:
+        if arg in {"-args", "--args", "--"}:
+            break
+        if not arg.startswith("-"):
+            continue
+        name, equals, value = arg.lstrip("-").partition("=")
+        if name == "c":
+            # Go boolean flags may be explicitly disabled or repeated.
+            compile_only = not equals or value in {"1", "t", "T", "true", "TRUE", "True"}
+        elif not equals and name.removeprefix("test.") in GO_VALUE_OPTIONS:
+            next(tokens, None)
+    return compile_only
+
+
 def runs_tests(command):
     match = TEST_CMD.match(command)
     if not match:
@@ -169,6 +200,12 @@ def runs_tests(command):
                       else HELP_OPTIONS if runner.endswith("unittest")
                       else HELP_OPTIONS | {"--no-run"} if runner.startswith("cargo ") else ())
     args = command[match.end("runner"):]
+    if runner == "go test" and "-c" in args:
+        try:
+            if go_compile_only(shlex.split(args)):
+                return False
+        except ValueError:
+            return False
     indicators = nonrun_options
     if runner == "cargo test":
         indicators |= LIBTEST_INFORMATION_OPTIONS

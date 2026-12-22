@@ -68,3 +68,17 @@ class CollectionEvidenceTests(unittest.TestCase):
                     "cargo test -- -- --help", "cargo test -- --ignored"):
             with self.subTest(cmd=cmd):
                 self.assertEqual(review({"edit": True}, {cmd: 0})["state"], "test")
+
+    def test_go_compile_only_does_not_verify_an_edit(self):
+        for cmd in ("go test -c", "go test ./... -c",
+                    "go test -c=true", "go test --c",
+                    "go test -v -c -o /tmp/example.test",
+                    "go test -c=false -c"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(review({"edit": True}, {cmd: 0})["state"], "unverified")
+        for cmd in ("go test ./...", "go test -c=false",
+                    "go test -c -c=false", "go test -run -c",
+                    "go test -skip=-c", "go test -args -c",
+                    "go test -args -test.run=-c"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(review({"edit": True}, {cmd: 0})["state"], "test")
