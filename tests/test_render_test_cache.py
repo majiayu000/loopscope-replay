@@ -42,7 +42,7 @@ class RenderTestCache(unittest.TestCase):
                 {"step": 2, "calls": [{"edits": [], "commands": [
                     {"cmd": cmd, "exit_code": 0} for cmd in
                     ("cargo test --help", "cargo nextest r --no-run", "cargo nextest run -h",
-                     "cargo test -- --list")
+                     "cargo test -- --list", "go test -c")
                 ]}]},
             ]
             log.write_text(json.dumps({"agent": "Demo", "steps": steps}), encoding="utf-8")
@@ -52,4 +52,4 @@ class RenderTestCache(unittest.TestCase):
             page = output.read_text(encoding="utf-8")
             self.assertIn("const tests = [];", page)
             self.assertIn('"state": "unverified"', page)
-            self.assertNotIn("4 test runs", page)
+            self.assertNotIn("5 test runs", page)
