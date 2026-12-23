@@ -16,7 +16,7 @@ class ExecOrigin(unittest.TestCase):
             home = Path(tmp)
             logs = home / ".codex/sessions/2026/01/01"
             logs.mkdir(parents=True)
-            env = {**os.environ, "HOME": tmp}
+            env = {**os.environ, "HOME": tmp, "CODEX_HOME": ""}
             expected = {}
             for name, metadata, automated in [
                 ("exec", {"source": "exec"}, True),

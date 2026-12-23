@@ -25,7 +25,7 @@ class BlankCodexCwd(unittest.TestCase):
             def listed(*args):
                 result = subprocess.run(
                     [sys.executable, SCRIPT, "--agent", "codex", "--json", *args],
-                    cwd=home, env={**os.environ, "HOME": home}, capture_output=True, text=True,
+                    cwd=home, env={**os.environ, "HOME": home, "CODEX_HOME": ""}, capture_output=True, text=True,
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
                 return {Path(r["path"]).stem: r["cwd"] for r in json.loads(result.stdout)}

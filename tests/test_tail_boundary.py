@@ -25,7 +25,7 @@ class TailBoundary(unittest.TestCase):
             os.utime(path, (1, 1))
             p = subprocess.run(
                 [sys.executable, SCRIPTS / "sessions.py", "--agent", "codex", "--json"],
-                env={**os.environ, "HOME": tmp}, capture_output=True, text=True, check=True,
+                env={**os.environ, "HOME": tmp, "CODEX_HOME": ""}, capture_output=True, text=True, check=True,
             )
             self.assertEqual(json.loads(p.stdout)[0]["status"], "finished")
 

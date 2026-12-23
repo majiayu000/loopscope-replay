@@ -169,7 +169,15 @@ def main():
     want = os.path.realpath(os.path.expanduser(a.cwd)) if a.cwd else None
     files = []
     if a.agent in (None, "codex"):
-        files += [("codex", p) for p in (home / ".codex" / "sessions").glob("*/*/*/rollout-*.jsonl")]
+        codex_home = home / ".codex"
+        if configured := os.environ.get("CODEX_HOME"):
+            try:
+                codex_home = Path(configured).resolve(strict=True)
+                if not codex_home.is_dir():
+                    raise ValueError("not a directory")
+            except (OSError, RuntimeError, ValueError):
+                ap.error("CODEX_HOME must name an existing accessible directory")
+        files += [("codex", p) for p in (codex_home / "sessions").glob("*/*/*/rollout-*.jsonl")]
     if a.agent in (None, "claude"):
         root = home / ".claude" / "projects"
         files += [("claude", p) for p in root.glob("*/*.jsonl")]
