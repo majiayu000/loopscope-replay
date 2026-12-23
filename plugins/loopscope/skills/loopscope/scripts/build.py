@@ -253,11 +253,11 @@ def runs_tests(command):
 def test_recap(run, classify=None):
     """Link observed steps only. Identical command text does not imply identical coverage."""
     classify = runs_tests if classify is None else classify
-    tests, edits = [], []
+    tests, last_edit = [], None
     for step in run["steps"]:
         number = step["step"]
         if any(call["edits"] for call in step["calls"]):
-            edits.append(number)
+            last_edit = number
         for call in step["calls"]:
             for m in call["commands"]:
                 if classify(m["cmd"]):
@@ -275,20 +275,24 @@ def test_recap(run, classify=None):
         if earlier and earlier[2] == 0:
             points.append(evidence(earlier, "earlier"))
         points.append(evidence(failed, "failed"))
-    if edits and (not failed or edits[-1] > failed[0]):
-        points.append({"step": edits[-1], "role": "edit"})
+    if last_edit is not None and (not failed or last_edit > failed[0]):
+        points.append({"step": last_edit, "role": "edit"})
     if not points:
         return None
 
     # Only cite tests after the last observed edit or failure. An earlier
     # green result says nothing about a newer version of the files.
-    later = [t for t in tests if t[0] > points[-1]["step"]]
-    if not later:
+    cutoff = points[-1]["step"]
+    # Search the existing history backwards instead of allocating a second
+    # list of all subsequent results. The latest eligible retry wins.
+    result = next((t for t in reversed(tests) if t[0] > cutoff), None)
+    if result is None:
         state = "unverified" if points[-1]["role"] == "edit" else "failed"
     else:
-        result, role = later[-1], "test"
+        role = "test"
         if failed:
-            repeat = next((t for t in reversed(later) if t[1] == failed[1]), None)
+            repeat = next((t for t in reversed(tests)
+                           if t[0] > cutoff and t[1] == failed[1]), None)
             result, role = (repeat, "repeat") if repeat else (result, "different")
         points.append(evidence(result, role))
         state = "unknown" if result[2] is None else role
