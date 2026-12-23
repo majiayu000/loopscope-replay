@@ -62,6 +62,28 @@ class ZeroDuration(unittest.TestCase):
         self.assertEqual(aborted_only["active_s"], 3.0)
         self.assertEqual(aborted_only["duration_s"], 3.0)
 
+    def test_codex_elapsed_time_includes_measured_unfinished_turn(self):
+        rows = [
+            {"type": "session_meta", "timestamp": "2026-01-01T00:00:00Z", "payload": {}},
+        ]
+        for second, kind, turn in [(1, "task_started", "a"), (3, "task_complete", "a"),
+                                   (5, "task_started", "b")]:
+            rows.append({"type": "event_msg", "timestamp": f"2026-01-01T00:00:{second:02d}Z",
+                         "payload": {"type": kind, "turn_id": turn}})
+        rows.append({"type": "token_usage_record", "timestamp": "2026-01-01T00:00:08Z",
+                     "payload": {"turn_id": "b", "usage": {"input_tokens": 10,
+                         "cached_input_tokens": 0, "output_tokens": 2, "reasoning_output_tokens": 0}}})
+        report = self.export(rows)
+        self.assertNotEqual(report["status"], "finished")
+        self.assertEqual(report["derived"]["active_s"], 2.0)
+        self.assertEqual(report["derived"]["duration_s"], 7.0)
+        self.assertEqual(report["steps"][-1]["t"], 7.0)
+        rows.append({"type": "event_msg", "timestamp": "2026-01-01T00:00:10Z",
+                     "payload": {"type": "task_complete", "turn_id": "b"}})
+        completed = self.export(rows)
+        self.assertEqual(completed["derived"]["duration_s"], 9.0)
+        self.assertEqual(completed["derived"]["active_s"], 7.0)
+
     def test_claude_rounded_zero_keeps_the_active_measurement(self):
         report = self.export([
             {"type": "user", "timestamp": "2026-01-01T00:00:00Z",
