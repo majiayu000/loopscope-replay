@@ -121,3 +121,16 @@ class CollectionEvidenceTests(unittest.TestCase):
                     "npm test --help --help=false", "npm test --prefix --help"):
             with self.subTest(cmd=cmd):
                 self.assertEqual(review({"edit": True}, {cmd: 0})["state"], "test")
+
+    def test_direct_javascript_collection_does_not_verify_an_edit(self):
+        for cmd in ("playwright test --list", "cd src && /usr/bin/playwright test '--list'",
+                    "jest --listTests", "cd src && /usr/bin/jest '--listTests'"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(review({"edit": True}, {cmd: 0})["state"], "unverified")
+
+    def test_direct_javascript_execution_controls_still_count(self):
+        for cmd in ("playwright test", "playwright test --grep=--list",
+                    "playwright test -- --list", "jest", "jest --listTests=false",
+                    "jest -- --listTests", "jest -t 'mentions --listTests'"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(review({"edit": True}, {cmd: 0})["state"], "test")
