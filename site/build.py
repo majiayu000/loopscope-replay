@@ -18,7 +18,7 @@ import build as player
 SAMPLES = ('csv-replay-en', 'csv-replay')
 OUTPUTS = ('replay.html', 'replay-zh.html')
 RUNTIME = ('SKILL.md', 'assets/player.html', 'scripts/build.py', 'scripts/check.py',
-           'scripts/sessions.py', 'scripts/extract.py', 'scripts/privacy.py')
+           'scripts/sessions.py', 'scripts/extract.py', 'scripts/privacy.py', 'scripts/prompts.py')
 
 
 def read(relative_path):

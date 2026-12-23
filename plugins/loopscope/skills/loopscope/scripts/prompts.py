@@ -1,0 +1,42 @@
+"""Shared conversation prompt projection for the session picker and replay."""
+
+
+def as_object(value):
+    return value if isinstance(value, dict) else {}
+
+
+def codex_prompt(x):
+    p = as_object(x.get("payload"))
+    item = as_object(p.get("item"))
+    if p.get("type") == "item_completed" and item.get("type") == "UserMessage":
+        content = item.get("content")
+        if isinstance(content, list):
+            text = "".join(c["text"] for c in content
+                           if isinstance(c, dict) and isinstance(c.get("text"), str))
+            return text if text.strip() else ""
+    if p.get("type") == "user_message" and isinstance(p.get("message"), str):
+        return p["message"] if p["message"].strip() else ""
+    return ""
+
+
+def text_of(content):
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(c["text"] for c in content if isinstance(c, dict) and c.get("type") == "text"
+                         and isinstance(c.get("text"), str))
+    return ""
+
+
+def claude_prompt(row):
+    """Share the same request boundary between the picker and the replay."""
+    if row.get("type") != "user" or row.get("isMeta") or row.get("isCompactSummary"):
+        return ""
+    message = row.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    if isinstance(content, list) and any(isinstance(c, dict) and c.get("type") == "tool_result" for c in content):
+        return ""
+    text = text_of(content)
+    if not text.strip() or text.lstrip().startswith(("<", "[Request interrupted")):
+        return ""
+    return text

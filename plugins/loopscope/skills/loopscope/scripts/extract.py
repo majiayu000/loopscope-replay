@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from privacy import SECRET, require_clean
+from prompts import claude_prompt, codex_prompt, text_of
 
 # USD per 1M tokens at public list prices, dated snapshot.
 # fresh = uncached input, cached = cache read, write_5m / write_1h = cache writes
@@ -205,10 +206,12 @@ def parse_codex(rows, r):
         prompt_id = p.get("turn_id") if p.get("turn_id") is not None else current_turn_id
         modern = t == "event_msg" and pt == "item_completed" and (p.get("item") or {}).get("type") == "UserMessage"
         if modern:
-            msg = "".join(c.get("text", "") for c in p["item"].get("content", []) if isinstance(c, dict))
-            saw_items = True
+            msg = codex_prompt(x)
+            # Non-text or blank modern items are not evidence of a prompt.
+            # Keep the legacy fallback available when there is no turn ID.
+            saw_items = saw_items or bool(msg and msg.strip())
         elif t == "event_msg" and pt == "user_message" and (prompt_id is not None or not saw_items):
-            msg = p.get("message")
+            msg = codex_prompt(x)
         if msg and not msg.lstrip().startswith(("<", "# AGENTS.md")):
             prompt = r.clean(preview(msg, 12, 2), "user message")
             if prompt_id is None:
@@ -392,29 +395,6 @@ def edit(r, path, change, diff):
 
 
 # ---------------------------------------------------------------- Claude Code
-def text_of(content):
-    if isinstance(content, str):
-        return content
-    if isinstance(content, list):
-        return "\n".join(c["text"] for c in content if isinstance(c, dict) and c.get("type") == "text"
-                         and isinstance(c.get("text"), str))
-    return ""
-
-
-def claude_prompt(row):
-    """Share the same request boundary between the picker and the replay."""
-    if row.get("type") != "user" or row.get("isMeta") or row.get("isCompactSummary"):
-        return ""
-    message = row.get("message")
-    content = message.get("content") if isinstance(message, dict) else None
-    if isinstance(content, list) and any(isinstance(c, dict) and c.get("type") == "tool_result" for c in content):
-        return ""
-    text = text_of(content)
-    if not text.strip() or text.lstrip().startswith(("<", "[Request interrupted")):
-        return ""
-    return text
-
-
 def claude_finished(rows):
     """Use the last well-formed conversation message as the completion signal."""
     last = next((x for x in reversed(rows) if x.get("type") in ("assistant", "user")
