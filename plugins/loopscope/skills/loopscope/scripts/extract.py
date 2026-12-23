@@ -314,6 +314,7 @@ def parse_codex(rows, r):
         steps[-1]["calls"] += pending["calls"]
     # Summarize lifecycle order, elapsed intervals and timestamp extrema together.
     active, open_at, end, last_ts = None, None, None, None
+    open_turn_id = None
     finished = False
     for x in rows:
         kind = (x.get("payload") or {}).get("type") if x["type"] == "event_msg" else None
@@ -324,11 +325,19 @@ def parse_codex(rows, r):
                 last_ts = instant
             if kind == "task_started":
                 open_at = instant
+                open_turn_id = x["payload"].get("turn_id")
                 finished = False
             elif kind in ("task_complete", "turn_aborted"):
+                terminal_turn_id = x["payload"].get("turn_id")
+                # A delayed terminal for a preceding identified turn cannot
+                # finish the current one. Keep legacy idless events compatible.
+                if (open_at is not None and open_turn_id is not None
+                        and terminal_turn_id is not None and terminal_turn_id != open_turn_id):
+                    continue
                 if open_at is not None:
                     active = (0.0 if active is None else active) + (instant - open_at)
                     open_at = None
+                    open_turn_id = None
                 if end is None or instant > end:
                     end = instant
                 finished = True
