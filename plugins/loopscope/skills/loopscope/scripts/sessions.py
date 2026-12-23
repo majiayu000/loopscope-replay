@@ -151,6 +151,19 @@ def claude(path):
             "calls": None, "finished": finished, "automated": bool(automated)}
 
 
+def configured_home(ap, variable, default):
+    configured = os.environ.get(variable)
+    if not configured:
+        return default
+    try:
+        home = Path(configured).resolve(strict=True)
+        if home.is_dir():
+            return home
+    except (OSError, RuntimeError, ValueError):
+        pass
+    ap.error(f"{variable} must name an existing accessible directory")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cwd", help="only sessions whose working directory is this path (or inside it)")
@@ -169,17 +182,10 @@ def main():
     want = os.path.realpath(os.path.expanduser(a.cwd)) if a.cwd else None
     files = []
     if a.agent in (None, "codex"):
-        codex_home = home / ".codex"
-        if configured := os.environ.get("CODEX_HOME"):
-            try:
-                codex_home = Path(configured).resolve(strict=True)
-                if not codex_home.is_dir():
-                    raise ValueError("not a directory")
-            except (OSError, RuntimeError, ValueError):
-                ap.error("CODEX_HOME must name an existing accessible directory")
+        codex_home = configured_home(ap, "CODEX_HOME", home / ".codex")
         files += [("codex", p) for p in (codex_home / "sessions").glob("*/*/*/rollout-*.jsonl")]
     if a.agent in (None, "claude"):
-        root = home / ".claude" / "projects"
+        root = configured_home(ap, "CLAUDE_CONFIG_DIR", home / ".claude") / "projects"
         files += [("claude", p) for p in root.glob("*/*.jsonl")]
         if a.all:
             files += [("claude", p) for p in root.glob("*/*/subagents/*.jsonl")]

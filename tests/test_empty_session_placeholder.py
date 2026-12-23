@@ -25,6 +25,6 @@ class EmptySessionPlaceholder(unittest.TestCase):
             (codex / "rollout-empty.jsonl").touch()
             (claude / "empty.jsonl").touch()
             output = subprocess.check_output([sys.executable, SCRIPT, "--json", "--limit", "1"],
-                                             env={**os.environ, "HOME": home, "CODEX_HOME": ""}, text=True)
+                                             env={**os.environ, "HOME": home, "CLAUDE_CONFIG_DIR": "", "CODEX_HOME": ""}, text=True)
             self.assertEqual([Path(row["path"]).name for row in json.loads(output)],
                              ["rollout-real.jsonl"])

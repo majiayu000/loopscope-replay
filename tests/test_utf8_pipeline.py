@@ -34,7 +34,7 @@ class UnicodePipeline(unittest.TestCase):
             }
 
             def run(mode, encoding):
-                env = {**os.environ, "HOME": tmp, "LC_ALL": "C", "PYTHONUTF8": mode,
+                env = {**os.environ, "HOME": tmp, "CLAUDE_CONFIG_DIR": "", "LC_ALL": "C", "PYTHONUTF8": mode,
                        "PYTHONCOERCECLOCALE": "0"}
                 src.write_text("\r\n".join(json.dumps(row, ensure_ascii=False) for row in rows),
                                encoding=encoding)

@@ -27,7 +27,7 @@ class RecentSessions(unittest.TestCase):
                 return subprocess.run(
                     [sys.executable, SCRIPTS / "sessions.py", "--agent", "claude",
                      "--limit", str(limit), *(["--json"] if as_json else [])],
-                    env={**os.environ, "HOME": tmp}, capture_output=True, text=True,
+                    env={**os.environ, "HOME": tmp, "CLAUDE_CONFIG_DIR": ""}, capture_output=True, text=True,
                 )
 
             for size in [0, 1, 2, 3, 8]:

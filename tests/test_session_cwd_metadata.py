@@ -27,7 +27,7 @@ class SessionCwdMetadata(unittest.TestCase):
 
             def run(*args):
                 result = subprocess.run([sys.executable, SCRIPT, *args],
-                                        env={**os.environ, "HOME": home, "CODEX_HOME": ""}, capture_output=True, text=True)
+                                        env={**os.environ, "HOME": home, "CLAUDE_CONFIG_DIR": "", "CODEX_HOME": ""}, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 return result.stdout
 
@@ -53,7 +53,7 @@ class SessionCwdMetadata(unittest.TestCase):
                 (logs / f"rollout-{name}.jsonl").write_text(
                     "".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
             result = subprocess.run([sys.executable, SCRIPT, "--agent", "codex", "--json", "--cwd", wanted],
-                                    env={**os.environ, "HOME": home, "CODEX_HOME": ""}, capture_output=True, text=True, check=True)
+                                    env={**os.environ, "HOME": home, "CLAUDE_CONFIG_DIR": "", "CODEX_HOME": ""}, capture_output=True, text=True, check=True)
             self.assertEqual({Path(r["path"]).stem: r["cwd"] for r in json.loads(result.stdout)},
                              {"rollout-fallback": wanted, "rollout-keep": wanted})
 
@@ -68,7 +68,7 @@ class SessionCwdMetadata(unittest.TestCase):
             ]
             log.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
             result = subprocess.run([sys.executable, SCRIPT, "--agent", "claude", "--json", "--cwd", wanted],
-                                    env={**os.environ, "HOME": home, "CODEX_HOME": ""}, capture_output=True, text=True)
+                                    env={**os.environ, "HOME": home, "CLAUDE_CONFIG_DIR": "", "CODEX_HOME": ""}, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual([(row["cwd"], row["prompt"]) for row in json.loads(result.stdout)],
                              [(wanted, "start")])
@@ -84,7 +84,7 @@ class SessionCwdMetadata(unittest.TestCase):
             ]
             log.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
             result = subprocess.run([sys.executable, SCRIPT, "--agent", "claude", "--json", "--cwd", wanted],
-                                    env={**os.environ, "HOME": home, "CODEX_HOME": ""}, capture_output=True, text=True)
+                                    env={**os.environ, "HOME": home, "CLAUDE_CONFIG_DIR": "", "CODEX_HOME": ""}, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual([(row["cwd"], row["prompt"]) for row in json.loads(result.stdout)],
                              [(wanted, "start")])
@@ -103,7 +103,7 @@ class SessionCwdMetadata(unittest.TestCase):
                 (root / (name + ".jsonl")).write_text(
                     "".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
             result = subprocess.run([sys.executable, SCRIPT, "--agent", "claude", "--json"],
-                                    env={**os.environ, "HOME": home, "CODEX_HOME": ""}, capture_output=True, text=True)
+                                    env={**os.environ, "HOME": home, "CLAUDE_CONFIG_DIR": "", "CODEX_HOME": ""}, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual({Path(row["path"]).stem: row["started"] for row in json.loads(result.stdout)},
                              {"no-cwd": started, "late-cwd": started})

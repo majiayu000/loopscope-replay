@@ -26,7 +26,7 @@ class ClaudeSdkPicker(unittest.TestCase):
             def sessions(*flags):
                 output = subprocess.check_output(
                     [sys.executable, SCRIPT, "--agent", "claude", "--json", *flags],
-                    env={**os.environ, "HOME": home}, text=True,
+                    env={**os.environ, "HOME": home, "CLAUDE_CONFIG_DIR": ""}, text=True,
                 )
                 return {Path(row["path"]).stem: row["automated"] for row in json.loads(output)}
 

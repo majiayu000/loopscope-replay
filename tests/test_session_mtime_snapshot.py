@@ -35,7 +35,7 @@ class SessionMtimeSnapshot(unittest.TestCase):
                 return stat(path, *args, **kwargs)
 
             output = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
-            with patch.dict(os.environ, {"HOME": tmp}), patch.object(Path, "stat", counted), \
+            with patch.dict(os.environ, {"HOME": tmp, "CLAUDE_CONFIG_DIR": ""}), patch.object(Path, "stat", counted), \
                     patch.object(sys, "path", [str(SCRIPTS), *sys.path]), \
                     patch.object(sys, "argv", ["sessions.py", "--agent", "claude", "--json"]), \
                     contextlib.redirect_stdout(output):
