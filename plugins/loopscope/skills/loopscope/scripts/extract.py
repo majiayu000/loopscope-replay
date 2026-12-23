@@ -174,24 +174,57 @@ def parse_codex(rows, r):
     pending, open_call = new_step(), None
     awaiting_output = {}
     current_window, turn_windows = None, {}
+    current_turn_id = None
+    identified_turns = False
+    pending_prompt_index = None
+    prompt_indices, modern_turns = {}, set()
     for x in rows:
         p = x.get("payload") or {}
         t, pt = x["type"], p.get("type")
         if t == "event_msg" and pt == "task_started":
+            pending_prompt_index = None
+            current_turn_id = p.get("turn_id")
+            identified_turns |= current_turn_id is not None
             current_window = p.get("model_context_window", current_window)
             if p.get("turn_id") is not None:
                 turn_windows[p["turn_id"]] = current_window
         if t == "turn_context":
             turn_model[p.get("turn_id")] = p.get("model") or model
+            if p.get("turn_id") is not None:
+                current_turn_id = p["turn_id"]
+                identified_turns = True
+                if pending_prompt_index is not None:
+                    prompt_indices.setdefault(current_turn_id, pending_prompt_index)
+                    pending_prompt_index = None
+        if t == "event_msg" and pt in ("task_complete", "turn_aborted"):
+            if p.get("turn_id") in (None, current_turn_id):
+                current_turn_id = None
+                pending_prompt_index = None
         # Newer Codex logs the prompt as an item_completed UserMessage, older ones as user_message.
         msg = None
-        if t == "event_msg" and pt == "item_completed" and (p.get("item") or {}).get("type") == "UserMessage":
+        prompt_id = p.get("turn_id") if p.get("turn_id") is not None else current_turn_id
+        modern = t == "event_msg" and pt == "item_completed" and (p.get("item") or {}).get("type") == "UserMessage"
+        if modern:
             msg = "".join(c.get("text", "") for c in p["item"].get("content", []) if isinstance(c, dict))
             saw_items = True
-        elif t == "event_msg" and pt == "user_message" and not saw_items:
+        elif t == "event_msg" and pt == "user_message" and (prompt_id is not None or not saw_items):
             msg = p.get("message")
         if msg and not msg.lstrip().startswith(("<", "# AGENTS.md")):
-            prompts.append(r.clean(preview(msg, 12, 2), "user message"))
+            prompt = r.clean(preview(msg, 12, 2), "user message")
+            if prompt_id is None:
+                pending_prompt_index = len(prompts)
+                prompts.append(prompt)
+            else:
+                # Older and newer event envelopes can coexist. Use one
+                # prompt per recorded turn, preferring its modern envelope.
+                identified_turns = True
+                if prompt_id not in prompt_indices:
+                    prompt_indices[prompt_id] = len(prompts)
+                    prompts.append(prompt)
+                elif modern and prompt_id not in modern_turns:
+                    prompts[prompt_indices[prompt_id]] = prompt
+                if modern:
+                    modern_turns.add(prompt_id)
         if t == "response_item" and pt == "message" and p.get("role") in ("developer", "user") and task is None:
             text = "".join(c.get("text", "") for c in p.get("content", []))
             injected = text.lstrip().startswith(("<", "# AGENTS.md")) or "<INSTRUCTIONS>" in text[:500]
@@ -262,6 +295,13 @@ def parse_codex(rows, r):
             u = p["usage"]
             turn_id = p.get("turn_id")
             turn_number = turn_numbers.setdefault(turn_id, len(turn_numbers) + 1)
+            # A legacy prefix may lack lifecycle IDs. Attach its pending
+            # request to the next measured turn rather than discard it
+            # if later rows start supplying explicit identities.
+            if pending_prompt_index is not None:
+                if turn_id is not None:
+                    prompt_indices.setdefault(turn_id, pending_prompt_index)
+                pending_prompt_index = None
             steps.append({"t_abs": ts(x["timestamp"]), "turn": turn_number,
                           "model": turn_model.get(turn_id, model),
                           "_context_window": turn_windows.get(turn_id, current_window),
@@ -301,6 +341,9 @@ def parse_codex(rows, r):
         "t0": t0, "end": end, "active_s": active, "finished": finished,
         "automated": codex_automated(meta),
         "task": task, "prompts": prompts, "context": context, "steps": steps,
+        "turn_prompts": {number: prompts[prompt_indices[turn_id]]
+                         for turn_id, number in turn_numbers.items() if turn_id in prompt_indices}
+                        if identified_turns else None,
         "events": events, "long_gap_s": 1800,  # OpenAI: GPT-5.6+ cached prefixes stay reusable 30 min after last use
     }
 
@@ -661,7 +704,10 @@ def finish(parsed):
     for n, in_turn in turn_bounds(steps):
         before = steps[in_turn[0]["step"] - 2] if in_turn[0]["step"] > 1 else None
         prompts = parsed.get("prompts") or []
-        derived["turns"].append({"turn": n, "prompt": prompts[n - 1] if n - 1 < len(prompts) else None,
+        turn_prompts = parsed.get("turn_prompts")
+        prompt = (turn_prompts.get(n) if turn_prompts is not None else
+                  prompts[n - 1] if n - 1 < len(prompts) else None)
+        derived["turns"].append({"turn": n, "prompt": prompt,
                                  "first_step": in_turn[0]["step"], "last_step": in_turn[-1]["step"],
                                  "model": in_turn[0]["model"],
                                  "gap_before_s": round(in_turn[0]["t"] - before["t"], 1) if before else None})

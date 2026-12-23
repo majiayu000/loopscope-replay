@@ -1,0 +1,79 @@
+"""Keep the offline replay's turn labels attached to the recorded request."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from test_pipeline import run
+
+
+def row(kind, **fields):
+    return {"type": kind, "payload": fields, "timestamp": "2026-01-01T00:00:00Z"}
+
+
+def start(turn):
+    return row("event_msg", type="task_started", turn_id=turn)
+
+
+def prompt(text, modern=True):
+    if modern:
+        return row("event_msg", type="item_completed",
+                   item={"type": "UserMessage", "content": [{"text": text}]})
+    return row("event_msg", type="user_message", message=text)
+
+
+def usage(turn):
+    return row("token_usage_record", turn_id=turn, usage={
+        "input_tokens": 30, "cached_input_tokens": 10,
+        "output_tokens": 5, "reasoning_output_tokens": 0,
+    })
+
+
+class CodexTurnPrompts(unittest.TestCase):
+    def prompts(self, *rows):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, out = Path(tmp) / "session.jsonl", Path(tmp) / "run.json"
+            source.write_text("\n".join(map(json.dumps, [row("session_meta"), *rows])))
+            result = run("extract.py", source, "--no-git-identity", "-o", out)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return [turn["prompt"] for turn in json.loads(out.read_text())["derived"]["turns"]]
+
+    def test_aborted_unmeasured_turn_does_not_shift_prompts(self):
+        self.assertEqual(self.prompts(
+            start("a"), prompt("Interrupted request"),
+            row("event_msg", type="turn_aborted", turn_id="a"),
+            start("b"), prompt("Actual work"), usage("b"),
+            start("c"), prompt("Final work"), usage("c"),
+        ), ["Actual work", "Final work"])
+
+    def test_missing_prompt_does_not_borrow_later_request(self):
+        self.assertEqual(self.prompts(
+            start("a"), prompt("First request"), usage("a"),
+            start("b"), usage("b"),
+            start("c"), prompt("Third request"), usage("c"),
+        ), ["First request", None, "Third request"])
+
+    def test_mixed_legacy_and_modern_envelopes(self):
+        self.assertEqual(self.prompts(
+            start("a"), prompt("First request", False), prompt("First request"), usage("a"),
+            start("b"), prompt("Legacy request", False), usage("b"),
+            start("c"), prompt("Third request"), prompt("Third request", False), usage("c"),
+        ), ["First request", "Legacy request", "Third request"])
+
+    def test_old_log_without_turn_start_keeps_positional_labels(self):
+        self.assertEqual(self.prompts(
+            prompt("First request", False), usage("a"),
+            prompt("Second request", False), usage("b"),
+        ), ["First request", "Second request"])
+
+    def test_older_anonymous_prefix_survives_transition_to_identified_turns(self):
+        self.assertEqual(self.prompts(
+            prompt("Older request", False), usage("a"),
+            start("b"), prompt("Newer request"), usage("b"),
+        ), ["Older request", "Newer request"])
+
+    def test_turn_context_can_follow_the_request(self):
+        self.assertEqual(self.prompts(
+            prompt("First request"), row("turn_context", turn_id="a"), usage("a"),
+            start("b"), prompt("Second request"), usage("b"),
+        ), ["First request", "Second request"])
