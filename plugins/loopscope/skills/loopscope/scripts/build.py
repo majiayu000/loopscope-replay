@@ -214,6 +214,17 @@ def runs_tests(command):
                       else HELP_OPTIONS if runner.endswith("unittest")
                       else HELP_OPTIONS | {"--no-run"} if runner.startswith("cargo ") else ())
     args = command[match.end("runner"):]
+    # Direct discovery-only invocations list tests without executing them.
+    # Keep this narrow: combined flags, configuration values, and positional
+    # arguments may have different semantics.
+    if runner in {"playwright test", "jest"}:
+        try:
+            direct_args = shlex.split(args)
+        except ValueError:
+            return False
+        list_option = "--list" if runner == "playwright test" else "--listTests"
+        if direct_args == [list_option]:
+            return False
     if runner in {"npm test", "npm run test"}:
         # npm's own single informational option does not invoke the test script.
         # Do not infer behavior for combinations, config values or forwarded flags.
