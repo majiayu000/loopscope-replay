@@ -5,14 +5,21 @@ def as_object(value):
     return value if isinstance(value, dict) else {}
 
 
+def codex_text(content):
+    """Concatenate recorded text parts without inventing text for other media."""
+    if not isinstance(content, list):
+        return ""
+    return "".join(c["text"] for c in content
+                   if isinstance(c, dict) and isinstance(c.get("text"), str))
+
+
 def codex_prompt(x):
     p = as_object(x.get("payload"))
     item = as_object(p.get("item"))
     if p.get("type") == "item_completed" and item.get("type") == "UserMessage":
         content = item.get("content")
         if isinstance(content, list):
-            text = "".join(c["text"] for c in content
-                           if isinstance(c, dict) and isinstance(c.get("text"), str))
+            text = codex_text(content)
             return text if text.strip() else ""
     if p.get("type") == "user_message" and isinstance(p.get("message"), str):
         return p["message"] if p["message"].strip() else ""
