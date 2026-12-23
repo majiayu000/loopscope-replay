@@ -28,7 +28,7 @@ class DirectorySelection(unittest.TestCase):
                 proc = subprocess.run(
                     [sys.executable, SCRIPTS / "sessions.py", "--agent", "claude",
                      "--cwd", directory, "--json"],
-                    capture_output=True, text=True, env={**os.environ, "HOME": tmp}, check=True,
+                    capture_output=True, text=True, env={**os.environ, "HOME": tmp, "CLAUDE_CONFIG_DIR": ""}, check=True,
                 )
                 return sorted(item["prompt"] for item in json.loads(proc.stdout))
 

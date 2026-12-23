@@ -23,7 +23,7 @@ class Preview(unittest.TestCase):
 
     def cli(self, tool, *args):
         return subprocess.run([sys.executable, str(SCRIPTS / tool), *map(str, args)],
-                              text=True, capture_output=True, env={**os.environ, 'HOME':str(self.tmp), 'CODEX_HOME':''})
+                              text=True, capture_output=True, env={**os.environ, 'HOME':str(self.tmp), 'CLAUDE_CONFIG_DIR':'', 'CODEX_HOME':''})
 
     def test_english_replay(self):
         checked = self.cli('check.py', self.run_json, self.article)

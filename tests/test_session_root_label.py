@@ -21,7 +21,7 @@ class RootDirectoryLabel(unittest.TestCase):
                 event = {"type": "user", "cwd": cwd, "message": {"content": name}}
                 (logs / (name + ".jsonl")).write_text(json.dumps(event) + "\n", encoding="utf-8")
             cmd = [sys.executable, SCRIPTS / "sessions.py", "--agent", "claude"]
-            env = {**os.environ, "HOME": tmp, "USERPROFILE": tmp}
+            env = {**os.environ, "HOME": tmp, "CLAUDE_CONFIG_DIR": "", "USERPROFILE": tmp}
             result = subprocess.run(cmd, env=env, check=True, capture_output=True, text=True)
             rows = {line.split()[-1]: line.split()[-2] for line in result.stdout.splitlines()
                     if line and not line.startswith("    ")}

@@ -17,7 +17,7 @@ Scripts compute every fact; you write the explanation. You never do arithmetic i
 ```sh
 python3 <skill>/scripts/sessions.py [--cwd REPO_DIR] [--agent codex|claude] [--limit 10]
 ```
-It lists recent sessions, newest first, with status (`finished`, `running`, `unfinished`), last write time, working directory, model calls and the user's first message. It hides automated runs and subagents (`--all` shows them). Use it instead of searching the session folders yourself. Codex sessions are listed from the active `CODEX_HOME` when set (otherwise `~/.codex`); an invalid configured directory is reported instead of selecting sessions from the default profile.
+It lists recent sessions, newest first, with status (`finished`, `running`, `unfinished`), last write time, working directory, model calls and the user's first message. It hides automated runs and subagents (`--all` shows them). Use it instead of searching the session folders yourself. Codex sessions are listed from the active `CODEX_HOME` when set (otherwise `~/.codex`), and Claude Code sessions are listed from `CLAUDE_CONFIG_DIR` when set (otherwise `~/.claude`); an invalid configured directory is reported instead of selecting sessions from the default profile.
 - If the user named a session, use it. Otherwise show the list and let them choose; if they are away, take the newest `finished` session that matches what they described, and say which one you took and why.
 - Avoid `running` sessions (one may be your own). If the user wants one anyway, the page is a snapshot; `run.json` has `status` and `snapshot_at` and the page shows a banner.
 - Snapshot times are written in UTC. Explicit offsets are respected; timestamps without an offset are interpreted as UTC, not the exporting computer's local time.

@@ -24,7 +24,7 @@ class ClaudePromptSelection(unittest.TestCase):
 
             def invoke(script, *args):
                 proc = subprocess.run([sys.executable, SCRIPTS / script, *args], capture_output=True,
-                                      env={**os.environ, "HOME": tmp})
+                                      env={**os.environ, "HOME": tmp, "CLAUDE_CONFIG_DIR": ""})
                 self.assertEqual(proc.returncode, 0, proc.stderr)
                 return proc.stdout
 
