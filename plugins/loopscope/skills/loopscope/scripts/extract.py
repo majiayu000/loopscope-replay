@@ -430,6 +430,10 @@ def claude_tool(r, block, result, structured):
             "output_chars": len(out), "output": None if personal else r.clean(preview(out), "read output"),
         })
     elif name in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
+        if failed:
+            # A rejected file action is not evidence of a completed change.
+            call["other"].append({"type": name + " (failed)"})
+            return call
         path = inp.get("file_path") or inp.get("notebook_path") or ""
         patch = (structured or {}).get("structuredPatch") or []
         diff = "\n".join(l for h in patch for l in h.get("lines", []))
