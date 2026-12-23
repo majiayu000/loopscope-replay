@@ -54,3 +54,35 @@ class CodexLifecycleWork(unittest.TestCase):
         self.assertEqual(parsed["end"], extract.ts("2026-01-01T00:00:14Z"))
         self.assertEqual(parsed["active_s"], 5.0)
         self.assertTrue(parsed["finished"])
+
+    def test_delayed_terminal_does_not_close_new_turn(self):
+        def event(stamp, kind, turn):
+            return {"type": "event_msg", "timestamp": f"2026-01-01T00:00:{stamp:02}Z",
+                    "payload": {"type": kind, "turn_id": turn}}
+
+        rows = [{"type": "session_meta", "timestamp": "2026-01-01T00:00:00Z", "payload": {}},
+                event(1, "task_started", "old"), event(4, "turn_aborted", "old"),
+                event(10, "task_started", "new"),
+                event(12, "task_complete", "old")]
+        redactor = extract.Redactor("/repo", "/fictional/home")
+        parsed = extract.parse_codex(rows, redactor)
+        self.assertFalse(parsed["finished"])
+        self.assertEqual(parsed["active_s"], 3.0)
+        self.assertEqual(parsed["end"], extract.ts("2026-01-01T00:00:04Z"))
+        self.assertEqual(parsed["last_ts"], extract.ts("2026-01-01T00:00:12Z"))
+
+        rows.append(event(30, "task_complete", "new"))
+        parsed = extract.parse_codex(rows, redactor)
+        self.assertTrue(parsed["finished"])
+        self.assertEqual(parsed["active_s"], 23.0)
+        self.assertEqual(parsed["end"], extract.ts("2026-01-01T00:00:30Z"))
+
+    def test_legacy_idless_terminal_can_close_identified_turn(self):
+        rows = [{"type": "session_meta", "timestamp": "2026-01-01T00:00:00Z", "payload": {}},
+                {"type": "event_msg", "timestamp": "2026-01-01T00:00:01Z",
+                 "payload": {"type": "task_started", "turn_id": "a"}},
+                {"type": "event_msg", "timestamp": "2026-01-01T00:00:06Z",
+                 "payload": {"type": "task_complete"}}]
+        parsed = extract.parse_codex(rows, extract.Redactor("/repo", "/fictional/home"))
+        self.assertTrue(parsed["finished"])
+        self.assertEqual(parsed["active_s"], 5.0)
