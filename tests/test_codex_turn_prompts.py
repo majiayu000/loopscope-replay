@@ -77,3 +77,16 @@ class CodexTurnPrompts(unittest.TestCase):
             prompt("First request"), row("turn_context", turn_id="a"), usage("a"),
             start("b"), prompt("Second request"), usage("b"),
         ), ["First request", "Second request"])
+
+    def test_multimodal_modern_prompt_keeps_only_text_fragments(self):
+        mixed = row("event_msg", type="item_completed", item={"type": "UserMessage", "content": [
+            {"type": "image", "text": None}, {"text": "Review the graph"},
+            {"type": "other", "text": 7}, {"text": " and summarize"},
+        ]})
+        self.assertEqual(self.prompts(start("a"), mixed, usage("a")), ["Review the graph and summarize"])
+
+    def test_nontext_modern_prompt_does_not_hide_legacy_prompt(self):
+        mixed = row("event_msg", type="item_completed", item={"type": "UserMessage", "content": [
+            {"type": "image"}, {"text": " \t"},
+        ]})
+        self.assertEqual(self.prompts(mixed, prompt("Review the graph", False), usage("a")), ["Review the graph"])

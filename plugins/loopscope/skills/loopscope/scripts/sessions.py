@@ -16,8 +16,9 @@ import sys
 import time
 from pathlib import Path
 
-from extract import claude_finished, claude_prompt, codex_automated
+from extract import claude_finished, codex_automated
 from privacy import SECRET
+from prompts import as_object, claude_prompt, codex_prompt
 
 RUNNING_S = 600
 
@@ -43,24 +44,6 @@ def head_lines(path, n=400, limit=3_000_000, stop=None):
             if stop and stop(record):
                 break
     return out
-
-
-def as_object(value):
-    return value if isinstance(value, dict) else {}
-
-
-def codex_prompt(x):
-    p = as_object(x.get("payload"))
-    item = as_object(p.get("item"))
-    if p.get("type") == "item_completed" and item.get("type") == "UserMessage":
-        content = item.get("content")
-        if isinstance(content, list):
-            text = "".join(c["text"] for c in content
-                           if isinstance(c, dict) and isinstance(c.get("text"), str))
-            return text if text.strip() else ""
-    if p.get("type") == "user_message" and isinstance(p.get("message"), str):
-        return p["message"] if p["message"].strip() else ""
-    return ""
 
 
 def tail_lines(path, limit=120_000):
