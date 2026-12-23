@@ -48,7 +48,7 @@ class CodexNestedShape(unittest.TestCase):
                 )
             out = subprocess.run(
                 [sys.executable, SCRIPT, "--agent", "codex", "--json"],
-                env={**os.environ, "HOME": home}, capture_output=True, text=True,
+                env={**os.environ, "HOME": home, "CODEX_HOME": ""}, capture_output=True, text=True,
             )
             self.assertEqual(out.returncode, 0, out.stderr)
             self.assertEqual(
@@ -73,7 +73,7 @@ class CodexNestedShape(unittest.TestCase):
                 )
             out = subprocess.run(
                 [sys.executable, SCRIPT, "--agent", "codex", "--json"],
-                env={**os.environ, "HOME": home}, capture_output=True, text=True,
+                env={**os.environ, "HOME": home, "CODEX_HOME": ""}, capture_output=True, text=True,
             )
             self.assertEqual(out.returncode, 0, out.stderr)
             self.assertEqual({row["prompt"]: row["started"] for row in json.loads(out.stdout)},

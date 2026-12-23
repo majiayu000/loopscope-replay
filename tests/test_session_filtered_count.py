@@ -43,7 +43,7 @@ class SessionFilteredCount(unittest.TestCase):
                 return real_open(path, *args, **kwargs)
 
             output = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
-            with patch.dict(os.environ, {"HOME": tmp}), patch.object(builtins, "open", counted), \
+            with patch.dict(os.environ, {"HOME": tmp, "CODEX_HOME": ""}), patch.object(builtins, "open", counted), \
                     patch.object(sys, "path", [str(SCRIPTS), *sys.path]), \
                     patch.object(sys, "argv", ["sessions.py", "--agent", "codex", "--cwd", wanted, "--json"]), \
                     contextlib.redirect_stdout(output):

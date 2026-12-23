@@ -33,7 +33,7 @@ class SessionRecordShape(unittest.TestCase):
                 logfile.parent.mkdir(parents=True)
                 logfile.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
                 proc = subprocess.run([sys.executable, SCRIPT, "--agent", agent, "--json"],
-                                      capture_output=True, text=True, env={**os.environ, "HOME": tmp})
+                                      capture_output=True, text=True, env={**os.environ, "HOME": tmp, "CODEX_HOME": ""})
                 self.assertEqual(proc.returncode, 0, proc.stderr)
                 result, = json.loads(proc.stdout)
                 self.assertEqual(result["prompt"], "authored")
@@ -53,7 +53,7 @@ class SessionRecordShape(unittest.TestCase):
                 with self.subTest(status=status):
                     logfile.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
                     proc = subprocess.run([sys.executable, SCRIPT, "--agent", "claude", "--json"],
-                                          capture_output=True, text=True, env={**os.environ, "HOME": tmp})
+                                          capture_output=True, text=True, env={**os.environ, "HOME": tmp, "CODEX_HOME": ""})
                     self.assertEqual(proc.returncode, 0, proc.stderr)
                     result, = json.loads(proc.stdout)
                     self.assertEqual(result["prompt"], "synthetic prompt")
@@ -81,7 +81,7 @@ class SessionRecordShape(unittest.TestCase):
                     src.write_text("".join(json.dumps(x) + "\n" for x in rows), encoding="utf-8")
                     proc = subprocess.run([sys.executable, SCRIPT.with_name("extract.py"), src, "-o", out,
                                            "--home", tmp, "--no-git-identity"], capture_output=True, text=True,
-                                          env={**os.environ, "HOME": tmp})
+                                          env={**os.environ, "HOME": tmp, "CODEX_HOME": ""})
                     self.assertEqual(proc.returncode, 0, proc.stderr)
                     run = json.loads(out.read_text(encoding="utf-8"))
                     self.assertEqual((run["status"], run["task"], run["derived"]["steps"]),
