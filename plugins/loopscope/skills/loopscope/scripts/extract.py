@@ -345,8 +345,11 @@ def parse_codex(rows, r):
                 if end is None or instant > end:
                     end = instant
                 finished = True
-    if end is None and steps:
-        end = steps[-1]["t_abs"]
+    if steps and (end is None or not finished):
+        # An unfinished turn can have measured steps after the last closed
+        # turn. The replay's elapsed time must encompass those observations.
+        measured_end = max(s["t_abs"] for s in steps)
+        end = measured_end if end is None else max(end, measured_end)
     return {
         "agent": "Codex CLI", "agent_version": meta.get("cli_version"), "originator": meta.get("originator"),
         "model": model, "context_window": (start.get("payload") or {}).get("model_context_window"),
