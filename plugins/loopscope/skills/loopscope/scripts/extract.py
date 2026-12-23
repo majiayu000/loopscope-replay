@@ -476,7 +476,7 @@ def parse_claude(rows, r):
 
     context, task, steps, events = [], None, [], []
     by_id, turn, seen_assistant, version, model = {}, 0, False, None, None
-    turn_start, prompts = {}, []
+    turn_start, turn_end, prompts = {}, {}, []
     for x in rows:
         t = x.get("type")
         version = version or x.get("version")
@@ -502,13 +502,18 @@ def parse_claude(rows, r):
             u = m.get("usage") or {}
             # Without a response identifier there is no evidence that two rows are fragments.
             step = by_id.get(sid) if sid else None
+            response_stamp = ts(x["timestamp"])
             if step is None:
-                step = {"t_abs": ts(x["timestamp"]), "turn": max(turn, 1), "model": m.get("model"),
+                step = {"t_abs": response_stamp, "turn": max(turn, 1), "model": m.get("model"),
                         "input": 0, "cached": 0, "write_5m": 0, "write_1h": 0, "output": 0, "reasoning": 0,
                         "cache_reason": None, **new_step()}
                 if sid:
                     by_id[sid] = step
                 steps.append(step)
+            # One API call retains its first timestamp in the replay, but
+            # later response fragments are still observed work in its turn.
+            n = step["turn"]
+            turn_end[n] = max(turn_end.get(n, response_stamp), response_stamp)
             # Metadata can arrive on later fragments of the same response.
             step["model"] = step["model"] or m.get("model")
             model = model or step["model"]
@@ -547,7 +552,7 @@ def parse_claude(rows, r):
         if not s.pop("_measured_5m", False):
             s["write_5m"] = max(0, inferred)
         s["input"] = s.pop("fresh_in") + s["cached"] + s["write_5m"] + s["write_1h"]
-    active = None
+    intervals = []
     for n, (first_step, last_step) in turn_bounds(steps):
         # A lone response with no recorded request has no interval to measure.
         start = turn_start.get(n)
@@ -555,7 +560,15 @@ def parse_claude(rows, r):
             if first_step is last_step:
                 continue
             start = first_step["t_abs"]
-        active = (0.0 if active is None else active) + (last_step["t_abs"] - start)
+        if turn_end[n] >= start:
+            intervals.append((start, turn_end[n]))
+    # Delayed response fragments can overlap a later request. Measure the
+    # union, excluding idle gaps and without counting the same time twice.
+    active, covered_until = None, None
+    for start, end in sorted(intervals):
+        boundary = start if covered_until is None else max(start, covered_until)
+        active = (0.0 if active is None else active) + max(0.0, end - boundary)
+        covered_until = end if covered_until is None else max(end, covered_until)
     earliest = latest = None
     for row in rows:
         if stamp := row.get("timestamp"):
