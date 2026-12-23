@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from privacy import SECRET, require_clean
-from prompts import claude_prompt, codex_prompt, text_of
+from prompts import claude_prompt, codex_prompt, codex_text, text_of
 
 # USD per 1M tokens at public list prices, dated snapshot.
 # fresh = uncached input, cached = cache read, write_5m / write_1h = cache writes
@@ -229,10 +229,11 @@ def parse_codex(rows, r):
                 if modern:
                     modern_turns.add(prompt_id)
         if t == "response_item" and pt == "message" and p.get("role") in ("developer", "user") and task is None:
-            text = "".join(c.get("text", "") for c in p.get("content", []))
+            text = codex_text(p.get("content"))
             injected = text.lstrip().startswith(("<", "# AGENTS.md")) or "<INSTRUCTIONS>" in text[:500]
             if p["role"] == "user" and not injected:
-                task = r.clean(text, "task")
+                if text.strip():
+                    task = r.clean(text, "task")
             else:
                 label = next((name for prefix, name in CONTEXT_LABELS if text.lstrip().startswith(prefix)),
                              f"{p['role']} message")
@@ -240,7 +241,7 @@ def parse_codex(rows, r):
         elif t == "response_item" and pt == "reasoning":
             pending["reasoning_blocks"] += 1
         elif t == "response_item" and pt == "message" and p.get("role") == "assistant":
-            pending["messages"].append(r.clean("".join(c.get("text", "") for c in p["content"]), "assistant message"))
+            pending["messages"].append(r.clean(codex_text(p.get("content")), "assistant message"))
         elif t == "response_item" and pt in ("custom_tool_call_output", "function_call_output"):
             # Parallel calls can finish in either order. Older outputs without an
             # ID are only attributable when one invocation is outstanding.
@@ -251,7 +252,7 @@ def parse_codex(rows, r):
                 call = awaiting_output.pop(call_id, None) if isinstance(call_id, str) else None
             if call is None:
                 continue
-            text = "".join(c.get("text", "") for c in p.get("output", []) if isinstance(c, dict)) \
+            text = codex_text(p["output"]) \
                 if isinstance(p.get("output"), list) else str(p.get("output", ""))
             cut = re.search(r"original token count: (\d+)", text)
             if cut:
