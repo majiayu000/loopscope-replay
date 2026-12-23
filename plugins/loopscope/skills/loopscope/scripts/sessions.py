@@ -82,6 +82,25 @@ def count_usage_records(path):
     return n
 
 
+def codex_tail_finished(rows):
+    """Match terminal IDs to the most recent start visible in the bounded tail."""
+    terminals = []
+    for row in reversed(rows):
+        if row.get("type") != "event_msg":
+            continue
+        payload = as_object(row.get("payload"))
+        kind, turn_id = payload.get("type"), payload.get("turn_id")
+        if kind in ("task_complete", "turn_aborted"):
+            if turn_id is None:
+                return True
+            terminals.append(turn_id)
+        elif kind == "task_started":
+            return bool(terminals) if turn_id is None else turn_id in terminals
+    # When the start is outside the retained tail, the terminal is the only
+    # available lifecycle evidence, matching the previous bounded behavior.
+    return bool(terminals)
+
+
 def codex(path):
     prompt = ""
 
@@ -95,13 +114,7 @@ def codex(path):
                  and isinstance(x.get("payload"), dict)), {})
     automated = codex_automated(meta)
     tail = tail_lines(path)
-    last_lifecycle = next(
-        (kind for x in reversed(tail) if x.get("type") == "event_msg"
-         if (kind := as_object(x.get("payload")).get("type")) in
-         ("task_started", "task_complete", "turn_aborted")),
-        None,
-    )
-    finished = last_lifecycle in ("task_complete", "turn_aborted")
+    finished = codex_tail_finished(tail)
     started = meta.get("timestamp")
     if not isinstance(started, str) or not started.strip():
         started = first_timestamp(head)

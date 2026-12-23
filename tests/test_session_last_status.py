@@ -43,3 +43,31 @@ class LastStatus(unittest.TestCase):
                     with patch.object(sessions, "tail_lines", return_value=tail):
                         self.assertEqual(sessions.codex(None)["finished"], expected)
                     self.assertEqual(tail.visited, 2 if latest else len(tail))
+
+    def test_delayed_terminal_agrees_with_replay_status(self):
+        spec = importlib.util.spec_from_file_location("status_sessions", SCRIPTS / "sessions.py")
+        sessions = importlib.util.module_from_spec(spec)
+        with patch.object(sys, "path", [str(SCRIPTS), *sys.path]):
+            spec.loader.exec_module(sessions)
+
+        def event(kind, turn=None):
+            payload = {"type": kind}
+            if turn is not None:
+                payload["turn_id"] = turn
+            return {"type": "event_msg", "payload": payload}
+
+        prefix = [event("task_started", "old"), event("task_complete", "old"),
+                  event("task_started", "new")]
+        cases = [
+            (prefix + [event("task_complete", "old")], False),
+            (prefix + [event("turn_aborted", "old")], False),
+            (prefix + [event("task_complete", "new"), event("task_complete", "old")], True),
+            (prefix + [event("task_complete")], True),
+            ([event("task_started"), event("task_complete", "new")], True),
+            ([event("task_complete", "new")], True),
+        ]
+        with patch.object(sessions, "head_lines", return_value=[]):
+            for records, expected in cases:
+                with self.subTest(records=records):
+                    with patch.object(sessions, "tail_lines", return_value=records):
+                        self.assertEqual(sessions.codex(None)["finished"], expected)
