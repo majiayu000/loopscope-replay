@@ -237,7 +237,8 @@ def main():
             break
     if a.json:
         # The JSON interface is UTF-8 even when stdout inherits an ASCII locale.
-        sys.stdout.buffer.write((json.dumps(rows, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
+        # Retain lone surrogate escapes from damaged log text as JSON escapes.
+        sys.stdout.buffer.write((json.dumps(rows, ensure_ascii=False, indent=1) + "\n").encode("utf-8", errors="backslashreplace"))
         return
     # Match the JSON interface under inherited ASCII locales as well.
     sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
