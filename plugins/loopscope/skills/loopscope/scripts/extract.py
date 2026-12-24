@@ -207,12 +207,12 @@ def parse_codex(rows, r):
         modern = t == "event_msg" and pt == "item_completed" and (p.get("item") or {}).get("type") == "UserMessage"
         if modern:
             msg = codex_prompt(x)
-            # Non-text or blank modern items are not evidence of a prompt.
+            # Non-text, blank or injected items are not evidence of a prompt.
             # Keep the legacy fallback available when there is no turn ID.
-            saw_items = saw_items or bool(msg and msg.strip())
+            saw_items = saw_items or bool(msg)
         elif t == "event_msg" and pt == "user_message" and (prompt_id is not None or not saw_items):
             msg = codex_prompt(x)
-        if msg and not msg.lstrip().startswith(("<", "# AGENTS.md")):
+        if msg:
             prompt = r.clean(preview(msg, 12, 2), "user message")
             if prompt_id is None:
                 pending_prompt_index = len(prompts)

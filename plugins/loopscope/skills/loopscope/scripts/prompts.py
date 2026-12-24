@@ -14,16 +14,15 @@ def codex_text(content):
 
 
 def codex_prompt(x):
+    """Return a request, not injected context, from either event envelope."""
     p = as_object(x.get("payload"))
     item = as_object(p.get("item"))
+    text = ""
     if p.get("type") == "item_completed" and item.get("type") == "UserMessage":
-        content = item.get("content")
-        if isinstance(content, list):
-            text = codex_text(content)
-            return text if text.strip() else ""
-    if p.get("type") == "user_message" and isinstance(p.get("message"), str):
-        return p["message"] if p["message"].strip() else ""
-    return ""
+        text = codex_text(item.get("content"))
+    elif p.get("type") == "user_message" and isinstance(p.get("message"), str):
+        text = p["message"]
+    return text if text.strip() and not text.lstrip().startswith(("<", "# AGENTS.md")) else ""
 
 
 def text_of(content):
