@@ -20,7 +20,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from privacy import SECRET, require_clean
+from privacy import SECRET, outside_repo, require_clean
 from prompts import claude_prompt, codex_prompt, codex_text, text_of
 
 # USD per 1M tokens at public list prices, dated snapshot.
@@ -422,7 +422,7 @@ def claude_tool(r, block, result, structured):
     elif name in ("Read", "Grep", "Glob"):
         target = inp.get("file_path") or inp.get("path") or inp.get("pattern") or ""
         shown = f"{name} {target}" + (f"  /{inp['pattern']}/" if name == "Grep" and inp.get("pattern") else "")
-        personal = r.personal(target) or (target.startswith("/") and not r.path(target).startswith("/repo"))
+        personal = r.personal(target) or outside_repo(target, r.repo, r.home)
         call["commands"].append({
             "cmd": r.clean(shown, "read target") if not personal else f"{name} (file outside the repo)",
             "types": ["read" if name == "Read" else "search"],

@@ -1,4 +1,5 @@
 """Shared checks for local replay files. Never echo a matched string."""
+import posixpath
 import re
 
 SECRET = re.compile(
@@ -27,3 +28,21 @@ def sensitive(value):
 def require_clean(value, source):
     if sensitive(value):
         raise SystemExit(f"{source}: private-looking string detected. Review the file locally before continuing.")
+
+
+def outside_repo(target, repo, home):
+    """Check recorded absolute paths lexically, without accessing their filesystem."""
+    target = target.removeprefix("file://")
+    if target.startswith("~/"):
+        target = home + target[1:]
+    if not target.startswith("/"):
+        return False
+    if not repo:
+        return True
+
+    def normalize(path):
+        path = posixpath.normpath(path)
+        return re.sub(r"^/private(?=/(tmp|var)(?:/|$))", "", path)
+
+    repo, path = normalize(repo), normalize(target)
+    return path != repo and not path.startswith(repo.rstrip("/") + "/")
