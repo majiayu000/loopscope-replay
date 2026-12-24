@@ -101,6 +101,18 @@ def codex_tail_finished(rows):
     return bool(terminals)
 
 
+def usable_cwd(value):
+    """Only path-shaped text that can survive filesystem and UTF-8 output."""
+    if not isinstance(value, str) or not value.strip() or "\0" in value:
+        return False
+    try:
+        value.encode("utf-8")
+        os.fsencode(value)
+    except UnicodeError:
+        return False
+    return True
+
+
 def codex(path):
     prompt = ""
 
@@ -119,10 +131,9 @@ def codex(path):
     if not isinstance(started, str) or not started.strip():
         started = first_timestamp(head)
     cwd = meta.get("cwd")
-    if not isinstance(cwd, str) or not cwd.strip():
+    if not usable_cwd(cwd):
         cwd = next((value for x in head if x.get("type") == "turn_context"
-                    and isinstance(value := as_object(x.get("payload")).get("cwd"), str)
-                    and value.strip()), None)
+                    and usable_cwd(value := as_object(x.get("payload")).get("cwd"))), None)
     return {"agent": "codex", "cwd": cwd, "started": started,
             "prompt": prompt, "calls": None, "finished": finished, "automated": automated}
 
@@ -135,9 +146,9 @@ def claude(path):
     head = head_lines(path, 80)
     first = next((x for x in head if x.get("cwd")), {})
     cwd = first.get("cwd")
-    if not isinstance(cwd, str) or not cwd.strip():
+    if not usable_cwd(cwd):
         cwd = next((x["cwd"] for x in head
-                    if isinstance(x.get("cwd"), str) and x["cwd"].strip()), None)
+                    if usable_cwd(x.get("cwd"))), None)
     automated = (first.get("isSidechain") or "/subagents/" in str(path)
                  or any(x.get("entrypoint") in ("sdk-cli", "sdk-py", "sdk-ts") for x in head))
     prompt = next(filter(None, map(claude_prompt, head)), "")
@@ -207,7 +218,7 @@ def main():
         # Only text metadata can name a working directory. Keep the session
         # visible without a directory, but do not match it to a path filter.
         cwd = info["cwd"]
-        if not isinstance(cwd, str) or not cwd.strip():
+        if not usable_cwd(cwd):
             cwd = info["cwd"] = None
         if want and not (cwd and Path(os.path.realpath(cwd)).is_relative_to(want)):
             continue
