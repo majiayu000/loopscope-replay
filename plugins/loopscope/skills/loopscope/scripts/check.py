@@ -24,7 +24,7 @@ from pathlib import Path
 from build import article_language, inline_code_delimiters, is_chinese_language, widget_problems
 from privacy import require_clean
 
-NUMBER = re.compile(r"(?<![\w.])\$?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(?![\w.]*\.\d)")
+NUMBER = re.compile(r"(?<![\w.])([+\-−]?)\$?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(?![\w.]*\.\d)")
 JARGON = re.compile(r"(?i)\b(tokens?|cache[ds]?|caching|reasoning|prefix|rollout|run\.json)\b|缓存|推理|前缀|上下文窗口")
 
 
@@ -32,6 +32,12 @@ def evidence_numbers(text):
     # Han prose often has no spaces around counts. Keep match offsets intact
     # and retain the existing boundaries for identifiers like Python312.
     return NUMBER.finditer(re.sub(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]", " ", text))
+
+
+def evidence_value(match):
+    sign, whole, frac = match.groups()
+    value = float(whole.replace(",", "") + ("." + frac if frac else ""))
+    return -value if sign in ("-", "−") else value
 
 
 def mask_inline_code(text):
@@ -53,7 +59,7 @@ def numbers_in(value, found):
         found.add(float(value))
     elif isinstance(value, str):
         for m in evidence_numbers(value):
-            found.add(float(m.group(1).replace(",", "") + ("." + m.group(2) if m.group(2) else "")))
+            found.add(evidence_value(m))
     elif isinstance(value, dict):
         for v in value.values():
             numbers_in(v, found)
@@ -124,7 +130,7 @@ def main():
             numbers_in(fact.get("value"), allowed)
     # Index finite evidence once, including the existing percentage/cents rule.
     allowed = sorted({v for v in allowed if math.isfinite(v)} |
-                     {v * 100 for v in allowed if 0 < v < 1})
+                     {v * 100 for v in allowed if 0 < abs(v) < 1})
     # The evidence set is now fixed. Repeated displayed quantities often recur
     # in summaries and step notes; cache by value and shown precision.
     @lru_cache(maxsize=1024)
@@ -137,9 +143,9 @@ def main():
         for m in re.finditer(r"\$\d+\.\d{4,}", prose):
             problems.append(f"{where}: {m.group(0)!r} is too precise; round money to two or three significant digits")
         for m in evidence_numbers(prose):
-            whole, frac = m.group(1).replace(",", ""), m.group(2)
-            x = float(whole + ("." + frac if frac else ""))
-            if not frac and x <= 20:
+            frac = m.group(3)
+            x = evidence_value(m)
+            if not frac and abs(x) <= 20:
                 continue
             if not has_evidence(x, len(frac or "")):
                 start = max(0, m.start() - 20)
