@@ -142,14 +142,14 @@ def first_timestamp(head):
     return next((stamp for x in head if isinstance(stamp := x.get("timestamp"), str) and stamp.strip()), None)
 
 
-def claude(path):
+def claude(path, *, subagent=False):
     head = head_lines(path, 80)
     first = next((x for x in head if x.get("cwd")), {})
     cwd = first.get("cwd")
     if not usable_cwd(cwd):
         cwd = next((x["cwd"] for x in head
                     if usable_cwd(x.get("cwd"))), None)
-    automated = (first.get("isSidechain") or "/subagents/" in str(path)
+    automated = (first.get("isSidechain") or subagent
                  or any(x.get("entrypoint") in ("sdk-cli", "sdk-py", "sdk-ts") for x in head))
     prompt = next(filter(None, map(claude_prompt, head)), "")
     finished = claude_finished(tail_lines(path))
@@ -210,7 +210,8 @@ def main():
     now, rows = time.time(), []
     for kind, path, stamp in stamped:
         try:
-            info = codex(path) if kind == "codex" else claude(path)
+            info = codex(path) if kind == "codex" else claude(
+                path, subagent=len(path.relative_to(root).parts) == 4)
         except OSError:
             continue
         if info["automated"] and not a.all:
