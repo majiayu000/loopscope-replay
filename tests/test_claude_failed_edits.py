@@ -26,6 +26,8 @@ class FailedClaudeEdits(unittest.TestCase):
              ]}, "toolUseResult": {} if name == "Write" else
              {"structuredPatch": [{"lines": ["-old", "+new"]}]}},
         ]
+        if failed is None:
+            rows.pop()  # Interrupted replay: tool request recorded, but no result.
         with tempfile.TemporaryDirectory() as tmp:
             session = Path(tmp) / "claude.jsonl"
             session.write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
@@ -52,3 +54,14 @@ class FailedClaudeEdits(unittest.TestCase):
                 expected = (1, 2, 0) if name == "Write" else (1, 1, 1)
                 self.assertEqual((counts["files_edited"], counts["lines_added"], counts["lines_removed"]), expected)
                 self.assertEqual(data["steps"][0]["calls"][0]["other"], [])
+
+    def test_unconfirmed_actions_are_not_completed_edits(self):
+        for name in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
+            with self.subTest(name=name):
+                data = self.replay(name, None)
+                counts = data["derived"]
+                call = data["steps"][0]["calls"][0]
+                self.assertEqual((counts["files_edited"], counts["lines_added"], counts["lines_removed"]), (0, 0, 0))
+                self.assertEqual(call["tool"], name)
+                self.assertEqual(call["edits"], [])
+                self.assertEqual(call["other"], [{"type": name + " (unconfirmed)"}])
