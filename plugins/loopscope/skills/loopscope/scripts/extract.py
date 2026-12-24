@@ -430,6 +430,10 @@ def claude_tool(r, block, result, structured):
             "output_chars": len(out), "output": None if personal else r.clean(preview(out), "read output"),
         })
     elif name in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
+        if result is None:
+            # An interrupted log may contain the request but no outcome.
+            call["other"].append({"type": name + " (unconfirmed)"})
+            return call
         if failed:
             # A rejected file action is not evidence of a completed change.
             call["other"].append({"type": name + " (failed)"})
