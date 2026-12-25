@@ -299,7 +299,7 @@ def parse_codex(rows, r):
                 if turn_id is not None:
                     prompt_indices.setdefault(turn_id, pending_prompt_index)
                 pending_prompt_index = None
-            steps.append({"t_abs": ts(x["timestamp"]), "turn": turn_number,
+            steps.append({"step": None, "t_abs": ts(x["timestamp"]), "turn": turn_number,
                           "model": turn_model.get(turn_id, model),
                           "_context_window": turn_windows.get(turn_id, current_window),
                           "input": u["input_tokens"], "cached": u["cached_input_tokens"],
@@ -466,7 +466,7 @@ def parse_claude(rows, r):
             step = by_id.get(sid) if sid else None
             response_stamp = ts(x["timestamp"])
             if step is None:
-                step = {"t_abs": response_stamp, "turn": max(turn, 1), "model": m.get("model"),
+                step = {"step": None, "t_abs": response_stamp, "turn": max(turn, 1), "model": m.get("model"),
                         "input": 0, "cached": 0, "write_5m": 0, "write_1h": 0, "output": 0, "reasoning": 0,
                         "cache_reason": None, **new_step()}
                 if sid:
@@ -601,8 +601,11 @@ def finish(parsed):
         s["cost_usd"] = None if not pr else (
             (s["fresh"] - s["write_5m"] - s["write_1h"]) * pr["fresh"] + s["cached"] * pr["cached"]
             + s["write_5m"] * pr["write_5m"] + s["write_1h"] * pr["write_1h"] + s["output"] * pr["output"]) / 1e6
-    # Put "step" first for readability.
-    steps[:] = [{"step": s.pop("step"), **s} for s in steps]
+    # Native parsers reserve the first key, so no dictionary needs copying.
+    # Preserve the readable field order for hand-built records as well.
+    for i, s in enumerate(steps):
+        if next(iter(s)) != "step":
+            steps[i] = {"step": s.pop("step"), **s}
     tot = {k: sum(s[k] for s in steps) for k in ("input", "cached", "fresh", "write_5m", "write_1h", "output", "reasoning")}
     tot["cache_write"] = tot["write_5m"] + tot["write_1h"]
     end, active = parsed["end"], parsed.get("active_s")
