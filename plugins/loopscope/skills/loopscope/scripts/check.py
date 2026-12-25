@@ -21,7 +21,8 @@ from bisect import bisect_left
 from functools import lru_cache
 from pathlib import Path
 
-from build import article_language, inline_code_delimiters, is_chinese_language, widget_problems
+from build import (article_language, inline_code_delimiters, is_chinese_language,
+                   require_titles, widget_problems)
 from privacy import require_clean
 
 NUMBER = re.compile(r"(?<![\w.])([+\-−]?)\$?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(?![\w.]*\.\d)")
@@ -110,6 +111,7 @@ def main():
     article = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8-sig"))
     require_clean(run, "run.json")
     require_clean(article, "article.json")
+    require_titles(article)
     allowed = set()
     numbers_in(run, allowed)
     numbers_in(article.get("date", ""), allowed)

@@ -36,9 +36,11 @@ class RenderTitles(unittest.TestCase):
                         target["title"] = value
                     self.output.write_bytes(b"previous replay")
                     result = self.render(story)
-                    self.assertEqual(result.returncode, 1)
-                    self.assertIn(where + ":", result.stderr)
-                    self.assertNotIn("Traceback", result.stderr)
+                    checked = run("check.py", self.log, self.story)
+                    for command in (result, checked):
+                        self.assertEqual(command.returncode, 1, command.stdout + command.stderr)
+                        self.assertIn(where + ": expected a non-empty title", command.stderr)
+                        self.assertNotIn("Traceback", command.stderr)
                     self.assertEqual(self.output.read_bytes(), b"previous replay")
 
     def test_titles_keep_their_original_text_and_optional_notes(self):
@@ -49,6 +51,8 @@ class RenderTitles(unittest.TestCase):
         page = self.output.read_text(encoding="utf-8")
         self.assertIn("<title>  CSV &amp; 表格  </title>", page)
         self.assertIn("<strong>检查 <code>CSV</code></strong>", page)
+        checked = run("check.py", self.log, self.story)
+        self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
 
     def test_invalid_language_metadata_has_a_field_diagnostic(self):
         for value in (None, 7, "", " \t"):
