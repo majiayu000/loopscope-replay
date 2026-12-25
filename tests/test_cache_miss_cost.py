@@ -35,9 +35,16 @@ class CacheMissCost(unittest.TestCase):
                 self.assertEqual([e["extra_cost_usd"] for e in events[1:]], costs)
                 self.assertIsNone(report["derived"]["cache_extra_cost_usd"])
 
+    def test_sum_unrounded_estimates_before_display_rounding(self):
+        report = self.replay([("claude-sonnet-4-5", 0)] * 21)
+        # Each of 20 comparable misses costs 4096 * (3.0 - 0.3) / 1M.
+        displayed = [s["cache_event"]["extra_cost_usd"] for s in report["steps"]]
+        self.assertEqual(displayed, [None] + [0.0111] * 20)
+        self.assertEqual(report["derived"]["cache_extra_cost_usd"], 0.2212)
+
     def test_only_comparable_misses_need_prices(self):
         known, unknown = "claude-sonnet-4-5", "unlisted-model"
-        for calls, total in (([(known, 0), (known, 0), (known, 0)], 0.0222),
+        for calls, total in (([(known, 0), (known, 0), (known, 0)], 0.0221),
                              ([(unknown, 0), (known, 0)], 0.0111),
                              ([(known, 0), (known, 0), (unknown, 4096)], 0.0111),
                              ([(unknown, 0), (unknown, 4096)], 0.0)):
