@@ -742,8 +742,13 @@ def main():
             if isinstance(record, dict):
                 rows.append(record)
     r = Redactor(args.repo, args.home, args.redact + ([] if args.no_git_identity else git_identity()))
-    codex = any(x.get("type") == "session_meta" for x in rows[:5])
-    parsed = parse_codex(rows, r) if codex else parse_claude(rows, r)
+    # Untagged objects may carry Claude session metadata. Keep them for
+    # Claude, but do not count or parse them as Codex event envelopes.
+    tagged = rows
+    if any("type" not in row for row in rows):
+        tagged = [row for row in rows if "type" in row]
+    codex = any(row["type"] == "session_meta" for row in tagged[:5])
+    parsed = parse_codex(tagged, r) if codex else parse_claude(rows, r)
     if parsed.get("prompts"):
         parsed["task"] = parsed["prompts"][0]   # what the user said first, not injected context
     run = finish(parsed)
