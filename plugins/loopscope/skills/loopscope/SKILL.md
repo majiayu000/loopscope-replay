@@ -44,6 +44,7 @@ It exits when it sees something secret-looking; tell the user, do not work aroun
   - `prefix_changed`: part of the prompt still hit; content after that point changed.
   - `server_miss`: short gap, same model, no compaction, and nothing beyond the prefix every session shares was cached. The counters do not identify the cause. For Codex, OpenAI's docs say a cache lives on one machine, so a request routed elsewhere misses; present that as a possible explanation, not a certainty.
   Claude Code sometimes logs why a cache missed; it is in `reported_reason` (e.g. `tools_changed`, `model_changed`). Prefer it over the inferred `type` when present.
+  `derived.cache_extra_cost_usd` totals comparable misses, excluding cold starts. It is `null` if any such miss lacks a price; individual priced estimates remain available.
   Each has `gap_s`, `prev_hit_pct`, `next_hit_pct`, `recovered_next`, `same_model` and `extra_cost_usd` (cost above what the call would have cost had the previous prompt been cached). The player already shows these; your note should say what it meant for this session, e.g. how much of the total it cost.
 - If the session is long, read `derived` and the steps around notable moments (failed commands, edits, big `input_delta`, `cache_event`s, compactions, turn boundaries) rather than every step.
 

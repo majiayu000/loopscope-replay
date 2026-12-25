@@ -703,12 +703,19 @@ def finish(parsed):
             s["cost_pct"] = round(100 * s["cost_usd"] / total, 1)
         s["cache_event"] = cache_event(s, prev, nxt, s["step"] in compacted_before, shared, parsed["long_gap_s"],
                                        prices.get(s["model"]))
-    by_type = {}
+    by_type, extra_cost = {}, 0
     for s in steps:
-        if s["cache_event"]:
-            by_type[s["cache_event"]["type"]] = by_type.get(s["cache_event"]["type"], 0) + 1
+        event = s["cache_event"]
+        if event:
+            kind = event["type"]
+            by_type[kind] = by_type.get(kind, 0) + 1
+            # A cold start has no previous prompt to compare. For later
+            # misses, an unknown rate means there is no complete total.
+            if kind != "cold_start" and extra_cost is not None:
+                cost = event["extra_cost_usd"]
+                extra_cost = None if cost is None else extra_cost + cost
     derived["cache_events"] = by_type
-    derived["cache_extra_cost_usd"] = round(sum(s["cache_event"]["extra_cost_usd"] or 0 for s in steps if s["cache_event"]), 4)
+    derived["cache_extra_cost_usd"] = round(extra_cost, 4) if extra_cost is not None else None
     derived["turns"] = []
     for n, in_turn in turn_bounds(steps):
         before = steps[in_turn[0]["step"] - 2] if in_turn[0]["step"] > 1 else None
