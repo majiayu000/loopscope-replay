@@ -9,6 +9,7 @@ import json
 import re
 import shlex
 from bisect import bisect_left, bisect_right
+from datetime import date
 from functools import lru_cache
 from pathlib import Path
 
@@ -21,6 +22,21 @@ def article_language(article):
     if not isinstance(lang, str) or not lang.strip():
         raise SystemExit("lang: expected a non-empty language tag")
     return lang.strip()
+
+
+def article_date(article):
+    """An undated article is valid; any supplied date must be canonical."""
+    if "date" not in article:
+        return None
+    value = article.get("date")
+    if isinstance(value, str):
+        try:
+            # Newer Python versions also parse compact and ISO week dates.
+            if date.fromisoformat(value).isoformat() == value:
+                return value
+        except ValueError:
+            pass
+    raise SystemExit("date: expected a calendar date in YYYY-MM-DD format")
 
 
 def is_chinese_language(lang):
@@ -419,12 +435,14 @@ def main():
     problems = list(widget_problems(art))
     if problems:
         raise SystemExit("\n".join(problems))
+    date_text = article_date(art)
     lang = article_language(art)
     zh = is_chinese_language(lang)
     require_titles(art)
-    head = [f"<title>{html.escape(art['title'])}</title>",
-            f'<meta name="date" content="{html.escape(art["date"])}">',
-            f'<meta name="description" content="{html.escape(art.get("description", ""))}">']
+    head = [f"<title>{html.escape(art['title'])}</title>"]
+    if date_text is not None:
+        head.append(f'<meta name="date" content="{date_text}">')
+    head.append(f'<meta name="description" content="{html.escape(art.get("description", ""))}">')
     if art.get("tags"):
         head.append(f'<meta name="tags" content="{html.escape(", ".join(art["tags"]))}">')
     if art.get("draft", True):
@@ -432,13 +450,14 @@ def main():
     page = ASSET.read_text(encoding="utf-8")
     # Classifications are shared by phase cards, recap and player metadata.
     classify = lru_cache(maxsize=256)(runs_tests)
+    byline = f"<span>{date_text}</span>" if date_text is not None else ""
+    if run.get("synthetic") is True:
+        byline += '<span class="demo">' + ("模拟演示" if zh else "Synthetic demo") + "</span>"
     slots = {
         "__LANG__": html.escape(lang),
         "__HEAD__": "\n".join(head),
-        "__DATE__": html.escape(art["date"]),
+        "__BYLINE__": byline,
         "__AGENT__": html.escape(run["agent"]),
-        "__DEMO__": ('<span class="demo">' + ("模拟演示" if zh else "Synthetic demo") + '</span>'
-                     if run.get("synthetic") is True else ""),
         "__TITLE__": inline(art["title"]),
         "__LEDE__": inline(art.get("headline") or art.get("lede", "")),
         "__STORY__": story(art, zh),
