@@ -731,9 +731,13 @@ def main():
             if not line.strip():
                 continue
             try:
-                rows.append(json.loads(line))
+                record = json.loads(line)
             except json.JSONDecodeError as error:
                 raise SystemExit(f"session JSONL line {number}: {error.msg}") from None
+            # Ignore non-event JSON values before selecting the log format,
+            # just as the session picker and Claude parser already do.
+            if isinstance(record, dict):
+                rows.append(record)
     r = Redactor(args.repo, args.home, args.redact + ([] if args.no_git_identity else git_identity()))
     codex = any(x.get("type") == "session_meta" for x in rows[:5])
     parsed = parse_codex(rows, r) if codex else parse_claude(rows, r)
