@@ -137,7 +137,7 @@ TEST_CMD = re.compile(
 HELP_OPTIONS = {"-h", "--help"}
 PYTEST_NONRUN_OPTIONS = HELP_OPTIONS | {
     "--collect-only", "--collectonly", "--co",
-    "--version", "--fixtures", "--fixtures-per-test", "--markers",
+    "--version", "--fixtures", "--funcargs", "--fixtures-per-test", "--markers",
     "--setup-only", "--setuponly", "--setup-plan", "--setupplan",
     "--cache-show",
 }
