@@ -21,7 +21,7 @@ from bisect import bisect_left
 from functools import lru_cache
 from pathlib import Path
 
-from build import (article_language, inline_code_delimiters, is_chinese_language,
+from build import (article_date, article_language, inline_code_delimiters, is_chinese_language,
                    require_titles, widget_problems)
 from privacy import require_clean
 
@@ -114,7 +114,7 @@ def main():
     require_titles(article)
     allowed = set()
     numbers_in(run, allowed)
-    numbers_in(article.get("date", ""), allowed)
+    numbers_in(article_date(article), allowed)
     problems = list(widget_problems(article))
     # Facts from outside the log (a PR number, a later re-run) must name their source.
     external = article.get("external", [])
