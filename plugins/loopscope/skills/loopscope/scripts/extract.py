@@ -369,6 +369,15 @@ def parse_codex(rows, r):
 
 
 # ---------------------------------------------------------------- Claude Code
+def claude_sdk_entrypoint(rows):
+    """An SDK entrypoint can be recorded independently of the working directory."""
+    for row in rows:
+        entrypoint = row.get("entrypoint")
+        if entrypoint in ("sdk-cli", "sdk-py", "sdk-ts"):
+            return entrypoint
+    return None
+
+
 def claude_finished(rows):
     """Use the last well-formed conversation message as the completion signal."""
     last = next((x for x in reversed(rows) if x.get("type") in ("assistant", "user")
@@ -553,12 +562,16 @@ def parse_claude(rows, r):
     t0 = min([steps[0]["t_abs"]] + list(turn_start.values())) if steps else (earliest if earliest is not None else 0)
     for e in events:
         e["t"] = round(e["t"] - t0, 1)
+    sdk = claude_sdk_entrypoint(rows)
+    originator = first.get("entrypoint")
+    if sdk and not originator:
+        originator = sdk
     return {
-        "agent": "Claude Code", "agent_version": version, "originator": first.get("entrypoint"),
+        "agent": "Claude Code", "agent_version": version, "originator": originator,
         "model": model or "unknown", "context_window": None, "t0": t0, "end": latest,
         "active_s": active, "prompts": prompts, "last_ts": latest,
         "finished": claude_finished(rows),
-        "automated": first.get("entrypoint") in ("sdk-cli", "sdk-py", "sdk-ts") or bool(first.get("isSidechain")),
+        "automated": bool(sdk or first.get("isSidechain")),
         "task": task, "context": context, "steps": steps, "events": events,
         "long_gap_s": 3600,  # Claude Code writes 1-hour cache entries
     }

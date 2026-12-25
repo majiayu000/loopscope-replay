@@ -16,7 +16,7 @@ import sys
 import time
 from pathlib import Path
 
-from extract import claude_finished, codex_automated
+from extract import claude_finished, claude_sdk_entrypoint, codex_automated
 from privacy import SECRET, usable_cwd
 from prompts import as_object, claude_prompt, codex_prompt
 
@@ -138,7 +138,7 @@ def claude(path, *, subagent=False):
         cwd = next((x["cwd"] for x in head
                     if usable_cwd(x.get("cwd"))), None)
     automated = (first.get("isSidechain") or subagent
-                 or any(x.get("entrypoint") in ("sdk-cli", "sdk-py", "sdk-ts") for x in head))
+                 or claude_sdk_entrypoint(head))
     prompt = next(filter(None, map(claude_prompt, head)), "")
     finished = claude_finished(tail_lines(path))
     started = first_timestamp(head)
