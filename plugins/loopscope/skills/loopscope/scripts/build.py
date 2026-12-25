@@ -249,6 +249,18 @@ def before_shell_comment(args):
 
 
 def runs_tests(command):
+    # A standalone final 2>&1 joins the output streams without masking the
+    # runner's exit status. Leave pipelines, compound redirections and other
+    # shell syntax outside this narrow exception.
+    merge = re.search(r"[ \t]+2>&1[ \t]*\Z", command) if "2>&1" in command else None
+    if merge:
+        command = command[:merge.start()]
+        if any(ch in command for ch in "<>\r\n"):
+            return False
+        try:
+            shlex.split(command)
+        except ValueError:
+            return False
     match = TEST_CMD.match(command)
     if not match:
         return False
