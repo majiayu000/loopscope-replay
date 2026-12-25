@@ -20,6 +20,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from edit_evidence import edit, preview, write_edit
 from privacy import SECRET, outside_repo, require_clean
 from prompts import claude_prompt, codex_prompt, codex_text, text_of
 
@@ -77,15 +78,6 @@ def ts(s):
     if instant.tzinfo is None:
         instant = instant.replace(tzinfo=timezone.utc)
     return instant.timestamp()
-
-
-def preview(text, head=14, tail=6, width=160):
-    lines = text.splitlines()
-    if len(lines) <= head + tail:
-        return "\n".join(line[:width] for line in lines)
-    visible_head = [line[:width] for line in lines[:head]]
-    visible_tail = [line[:width] for line in lines[-tail:]] if tail else []
-    return "\n".join(visible_head + [f"… {len(lines) - head - tail} lines omitted …"] + visible_tail)
 
 
 # Code-signing identities carry a real name and an Apple team ID.
@@ -364,43 +356,6 @@ def parse_codex(rows, r):
     }
 
 
-def edit(r, path, change, diff):
-    added = removed = 0
-    old_left = new_left = 0
-    # Unified diffs use LF delimiters; other Unicode line separators
-    # (including bare CR) can be literal content within a changed line.
-    for line in diff.split("\n"):
-        line = line.removesuffix("\r")
-        # Within a valid hunk, repeated +/- characters belong to the changed
-        # text, not to file headers. Exhaust each side independently so the
-        # next file's headers are excluded even in a concatenated bare diff.
-        if line.startswith("@@ "):
-            hunk = re.match(r"^@@ -[0-9]+(?:,([0-9]+))? \+[0-9]+(?:,([0-9]+))? @@(?: |$)", line)
-            old_left = new_left = 0
-            if hunk:
-                try:
-                    old_left, new_left = (int(count or "1") for count in hunk.groups())
-                except ValueError:
-                    old_left = new_left = 0
-        elif line.startswith("diff --git "):
-            old_left = new_left = 0
-        elif line.startswith(" "):
-            old_left = max(0, old_left - 1)
-            new_left = max(0, new_left - 1)
-        elif line.startswith("+"):
-            if new_left or not line.startswith("+++"):
-                added += 1
-            new_left = max(0, new_left - 1)
-        elif line.startswith("-"):
-            if old_left or not line.startswith("---"):
-                removed += 1
-            old_left = max(0, old_left - 1)
-    return {
-        "path": r.path(path), "change": change, "added": added, "removed": removed,
-        "diff": r.clean(preview(diff, 30, 4), "diff"),
-    }
-
-
 # ---------------------------------------------------------------- Claude Code
 def claude_finished(rows):
     """Use the last well-formed conversation message as the completion signal."""
@@ -445,8 +400,9 @@ def claude_tool(r, block, result, structured):
         patch = (structured or {}).get("structuredPatch") or []
         diff = "\n".join(l for h in patch for l in h.get("lines", []))
         if not diff and name == "Write":
-            diff = "\n".join("+" + l for l in (inp.get("content") or "").splitlines())
-        call["edits"].append(edit(r, path, "create" if name == "Write" else "update", diff))
+            call["edits"].append(write_edit(r, path, inp.get("content") or ""))
+        else:
+            call["edits"].append(edit(r, path, "create" if name == "Write" else "update", diff))
     elif name in ("Agent", "Task"):
         call["other"].append({"type": "subagent"})
     else:
