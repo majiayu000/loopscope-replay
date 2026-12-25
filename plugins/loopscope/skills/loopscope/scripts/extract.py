@@ -367,7 +367,10 @@ def parse_codex(rows, r):
 def edit(r, path, change, diff):
     added = removed = 0
     old_left = new_left = 0
-    for line in diff.splitlines():
+    # Unified diffs use LF delimiters; other Unicode line separators
+    # (including bare CR) can be literal content within a changed line.
+    for line in diff.split("\n"):
+        line = line.removesuffix("\r")
         # Within a valid hunk, repeated +/- characters belong to the changed
         # text, not to file headers. Exhaust each side independently so the
         # next file's headers are excluded even in a concatenated bare diff.

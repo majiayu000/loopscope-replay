@@ -33,7 +33,7 @@ class EditCounts(unittest.TestCase):
             "path": "sample.txt", "change": "update", "added": 2, "removed": 1,
             "diff": "--- a/sample.txt\n+++ b/sample.txt\n@@ -1,1 +1,2 @@\n-old\n+new\n+more\n context",
         })
-        self.assertEqual(raw.calls, 2)  # one for counts, one for the bounded preview
+        self.assertEqual(raw.calls, 1)  # splitlines only for the bounded preview
 
     def test_hunk_content_is_not_confused_with_file_headers(self):
         raw = ("--- a/sample.txt\n+++ b/sample.txt\n"
@@ -60,3 +60,13 @@ class EditCounts(unittest.TestCase):
             with self.subTest(raw=raw):
                 result = edit(Identity(), "sample.txt", "update", raw)
                 self.assertEqual((result["added"], result["removed"]), (1, 1))
+
+    def test_hunk_embedded_line_separators_are_not_extra_changes(self):
+        # Git's unified patch grammar uses LF, not Python's broader
+        # splitlines() separators. These characters are legitimate payload.
+        for sep in ("\r", "\v", "\f", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029"):
+            with self.subTest(sep=repr(sep)):
+                raw = ("--- a/sample.txt\n+++ b/sample.txt\n@@ -1 +1 @@\n"
+                       f"-old{sep}+still old\n+new{sep}-still new\n")
+                actual = edit(Identity(), "sample.txt", "update", raw)
+                self.assertEqual((actual["added"], actual["removed"]), (1, 1))
