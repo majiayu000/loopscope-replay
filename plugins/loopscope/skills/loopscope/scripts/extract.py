@@ -486,7 +486,10 @@ def parse_claude(rows, r):
             step = by_id.get(sid) if sid else None
             response_stamp = ts(x["timestamp"])
             if step is None:
-                step = {"step": None, "t_abs": response_stamp, "turn": max(turn, 1), "model": m.get("model"),
+                # A partial export can start in the middle of an earlier turn.
+                # Reserve that turn before the first recorded user request.
+                turn = max(turn, 1)
+                step = {"step": None, "t_abs": response_stamp, "turn": turn, "model": m.get("model"),
                         "input": 0, "cached": 0, "write_5m": 0, "write_1h": 0, "output": 0, "reasoning": 0,
                         "cache_reason": None, **new_step()}
                 if sid:
@@ -570,6 +573,9 @@ def parse_claude(rows, r):
         "agent": "Claude Code", "agent_version": version, "originator": originator,
         "model": model or "unknown", "context_window": None, "t0": t0, "end": latest,
         "active_s": active, "prompts": prompts, "last_ts": latest,
+        # Keep the first observed request as the task, but only attach it to
+        # the turn it started, even if earlier assistant steps lack a prompt.
+        "turn_prompts": dict(zip(turn_start, prompts)) if prompts and 1 not in turn_start else None,
         "finished": claude_finished(rows),
         "automated": bool(sdk or first.get("isSidechain")),
         "task": task, "context": context, "steps": steps, "events": events,
