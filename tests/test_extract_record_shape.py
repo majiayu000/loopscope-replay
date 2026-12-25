@@ -8,7 +8,7 @@ from test_pipeline import FIX, run
 
 
 class ExtractRecordShape(unittest.TestCase):
-    def test_non_objects_do_not_change_valid_replays(self):
+    def test_non_events_do_not_change_valid_replays(self):
         ignored = [None, True, 3, -0.4, 'type', [], [{'type': 'session_meta'}]]
         with tempfile.TemporaryDirectory() as tmp:
             src, out = Path(tmp) / 'fixture.jsonl', Path(tmp) / 'run.json'
@@ -21,6 +21,7 @@ class ExtractRecordShape(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stderr)
                     return out.read_bytes()
                 baseline = export(rows)
-                for position in (0, 1, 4, len(rows)):
-                    with self.subTest(fixture=fixture, position=position):
-                        self.assertEqual(export(rows[:position] + ignored + rows[position:]), baseline)
+                for noise in (ignored, [{}], [{'note': 'synthetic annotation'}], [{}] * 5):
+                    for position in (0, 1, 4, len(rows)):
+                        with self.subTest(fixture=fixture, position=position, noise=noise):
+                            self.assertEqual(export(rows[:position] + noise + rows[position:]), baseline)
