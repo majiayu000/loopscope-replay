@@ -19,10 +19,10 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-
 from edit_evidence import edit, preview, write_edit
 from privacy import SECRET, outside_repo, require_clean, usable_cwd
 from prompts import claude_prompt, codex_prompt, codex_text, text_of
+from report_output import write_report
 
 # USD per 1M tokens at public list prices, dated snapshot.
 # fresh = uncached input, cached = cache read, write_5m / write_1h = cache writes
@@ -783,7 +783,7 @@ def main():
         parsed["task"] = parsed["prompts"][0]   # what the user said first, not injected context
     run = finish(parsed)
     require_clean(run, "run.json")
-    Path(args.out).write_text(json.dumps(run, ensure_ascii=False, indent=1), encoding="utf-8")
+    write_report(run, args.out)
     d = run["derived"]
     print(f"{run['agent']}: {d['steps']} steps, {d['commands']} commands, {d['files_edited']} files edited → {args.out}",
           file=sys.stderr)
