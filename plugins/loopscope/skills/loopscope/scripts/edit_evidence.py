@@ -17,11 +17,12 @@ def preview_lines(lines, head, tail, width, prefix=""):
     return "\n".join(visible_head + [f"… {len(lines) - head - tail} lines omitted …"] + visible_tail)
 
 
-def edit(r, path, change, diff):
+def edit(r, path, change, diff, *, hunk_lines=False):
     added = removed = 0
     old_left = new_left = 0
     # Unified diffs use LF delimiters; other Unicode line separators
     # (including bare CR) can be literal content within a changed line.
+    # Claude structuredPatch already supplies hunk bodies without file headers.
     for line in diff.split("\n"):
         line = line.removesuffix("\r")
         # Within a valid hunk, repeated +/- characters belong to the changed
@@ -41,11 +42,11 @@ def edit(r, path, change, diff):
             old_left = max(0, old_left - 1)
             new_left = max(0, new_left - 1)
         elif line.startswith("+"):
-            if new_left or not line.startswith("+++"):
+            if hunk_lines or new_left or not line.startswith("+++"):
                 added += 1
             new_left = max(0, new_left - 1)
         elif line.startswith("-"):
-            if old_left or not line.startswith("---"):
+            if hunk_lines or old_left or not line.startswith("---"):
                 removed += 1
             old_left = max(0, old_left - 1)
     return edit_summary(r, path, change, preview(diff, 30, 4), added, removed)

@@ -12,6 +12,8 @@ class FailedClaudeEdits(unittest.TestCase):
         target = {"notebook_path" if name == "NotebookEdit" else "file_path": "/Users/alice/proj/file.txt"}
         if name == "Write":
             target["content"] = content
+        if patch is None and name != "Write":
+            patch = [{"lines": ["-old", "+new"]}]
         rows = [
             {"type": "user", "cwd": "/Users/alice/proj", "timestamp": "2026-01-01T00:00:00Z",
              "message": {"role": "user", "content": "Update the file"}},
@@ -23,8 +25,7 @@ class FailedClaudeEdits(unittest.TestCase):
              "message": {"role": "user", "content": [
                  {"type": "tool_result", "tool_use_id": "call", "content": "denied" if failed else "ok",
                   "is_error": failed}
-             ]}, "toolUseResult": ({"structuredPatch": patch} if patch is not None else {}) if name == "Write" else
-             {"structuredPatch": [{"lines": ["-old", "+new"]}]}},
+             ]}, "toolUseResult": {"structuredPatch": patch} if patch is not None else {}},
         ]
         if failed is None:
             rows.pop()  # Interrupted replay: tool request recorded, but no result.
@@ -96,3 +97,14 @@ class FailedClaudeEdits(unittest.TestCase):
         self.assertIn("lines omitted", edit["diff"])
         self.assertIn("+last", edit["diff"])
         self.assertLessEqual(max(map(len, edit["diff"].splitlines())), 160)
+
+    def test_structured_hunk_rows_that_look_like_file_headers_are_changes(self):
+        patch = [{"lines": ["--- old", "+++ new", " context"]},
+                 {"lines": ["---", "+++", "\\ No newline at end of file"]}]
+        for name in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
+            with self.subTest(name=name):
+                data = self.replay(name, False, patch=patch)
+                edit = data["steps"][0]["calls"][0]["edits"][0]
+                self.assertEqual((edit["added"], edit["removed"]), (2, 2))
+                self.assertEqual(edit["diff"], "\n".join(row for hunk in patch for row in hunk["lines"]))
+                self.assertEqual((data["derived"]["lines_added"], data["derived"]["lines_removed"]), (2, 2))
