@@ -270,6 +270,18 @@ def runs_tests(command):
         list_option = "--list" if runner == "playwright test" else "--listTests"
         if direct_args == [list_option]:
             return False
+    if runner == "make test":
+        # A make planning/query exit status does not establish that a test
+        # recipe ran. Only recognize a standalone switch: -f, for example,
+        # may consume a file name that looks exactly like one of these flags.
+        try:
+            make_args = shlex.split(before_shell_comment(args))
+        except ValueError:
+            return False
+        if len(make_args) == 1 and make_args[0] in {
+            "-n", "--dry-run", "--just-print", "--recon", "-q", "--question",
+        }:
+            return False
     if runner in {"npm test", "npm run test"}:
         # npm's own single informational option does not invoke the test script.
         # Do not infer behavior for combinations, config values or forwarded flags.
