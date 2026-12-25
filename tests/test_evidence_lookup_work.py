@@ -17,6 +17,7 @@ class EvidenceLookupWork(unittest.TestCase):
     def test_repeated_values_reuse_only_the_same_precision(self):
         run = {"steps": [{"step": 1}], "measurements": [963, 0.4321, 37.25]}
         article = {
+            "title": "Review results",
             "headline": "Results",
             "summary": {"task": "Inspect examples", "result": "963 rows"},
             "phases": [{"title": "Read", "steps": [1, 1]}],

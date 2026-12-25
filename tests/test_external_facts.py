@@ -13,8 +13,10 @@ def check(facts):
     with tempfile.TemporaryDirectory() as tmp:
         run, article = Path(tmp) / "run.json", Path(tmp) / "article.json"
         run.write_text(json.dumps({"steps": [{"step": 1}, {"step": 2}]}), encoding="utf-8")
-        story = {"headline": "Reviewed 731 examples.", "summary": {"task": "Review.", "result": "Done."},
-                 "phases": [{"steps": [1, 1]}, {"steps": [2, 2]}], "external": facts}
+        story = {"title": "Example review", "headline": "Reviewed 731 examples.",
+                 "summary": {"task": "Review.", "result": "Done."},
+                 "phases": [{"title": "Read", "steps": [1, 1]},
+                            {"title": "Review", "steps": [2, 2]}], "external": facts}
         article.write_text(json.dumps(story), encoding="utf-8")
         return subprocess.run([sys.executable, SCRIPTS / "check.py", run, article],
                               capture_output=True, text=True, encoding="utf-8")
