@@ -25,7 +25,7 @@ from build import (article_date, article_language, inline_code_delimiters, is_ch
                    require_titles, widget_problems)
 from privacy import require_clean
 
-NUMBER = re.compile(r"(?<![\w.])([+\-−]?)\$?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(?![\w.]*\.\d)")
+NUMBER = re.compile(r"(?<![\w.])([+\-−]?)\$?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?![\w.]*\.\d)")
 JARGON = re.compile(r"(?i)\b(tokens?|cache[ds]?|caching|reasoning|prefix|rollout|run\.json)\b|缓存|推理|前缀|上下文窗口")
 
 
@@ -36,8 +36,8 @@ def evidence_numbers(text):
 
 
 def evidence_value(match):
-    sign, whole, frac = match.groups()
-    value = float(whole.replace(",", "") + ("." + frac if frac else ""))
+    sign, magnitude = match.groups()
+    value = float(magnitude.replace(",", ""))
     return -value if sign in ("-", "−") else value
 
 
@@ -142,14 +142,14 @@ def main():
     for where, text in texts(article):
         # The player tooltip is plain text: backticks are visible there.
         prose = text if where == "player_title" else mask_inline_code(text)
-        for m in re.finditer(r"\$\d+\.\d{4,}", prose):
+        for m in re.finditer(r"\$\d*\.\d{4,}", prose):
             problems.append(f"{where}: {m.group(0)!r} is too precise; round money to two or three significant digits")
         for m in evidence_numbers(prose):
-            frac = m.group(3)
+            frac = m.group(2).partition(".")[2]
             x = evidence_value(m)
             if not frac and abs(x) <= 20:
                 continue
-            if not has_evidence(x, len(frac or "")):
+            if not has_evidence(x, len(frac)):
                 start = max(0, m.start() - 20)
                 problems.append(f"{where}: {m.group(0)!r} not found in run.json (…{text[start:m.end() + 20]}…)")
     steps = {str(s["step"]) for s in run["steps"]}
