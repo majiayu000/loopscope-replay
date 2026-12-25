@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from edit_evidence import edit, preview, write_edit
-from privacy import SECRET, outside_repo, require_clean
+from privacy import SECRET, outside_repo, require_clean, usable_cwd
 from prompts import claude_prompt, codex_prompt, codex_text, text_of
 
 # USD per 1M tokens at public list prices, dated snapshot.
@@ -153,7 +153,8 @@ def parse_codex(rows, r):
     turn = next((x["payload"] for x in rows if x["type"] == "turn_context"), {})
     start = next((x for x in rows if (x.get("payload") or {}).get("type") == "task_started"), rows[0])
     if not r.repo:
-        r.repo = (turn.get("cwd") or meta.get("cwd") or "").rstrip("/") or None
+        cwd = next((value for value in (turn.get("cwd"), meta.get("cwd")) if usable_cwd(value)), "")
+        r.repo = cwd.rstrip("/") or None
     model = turn.get("model") or "unknown"
     t0 = ts(start["timestamp"])
     context = [{"label": "Codex system prompt", "chars": len(meta.get("base_instructions", {}).get("text", ""))}]
@@ -424,7 +425,8 @@ def parse_claude(rows, r):
     rows = [x for x in rows if isinstance(x, dict)]
     first = next((x for x in rows if x.get("cwd")), {})
     if not r.repo:
-        r.repo = (first.get("cwd") or "").rstrip("/") or None
+        cwd = next((x["cwd"] for x in rows if usable_cwd(x.get("cwd"))), "")
+        r.repo = cwd.rstrip("/") or None
     results, structured = {}, {}
     for x in rows:
         message = x.get("message")
