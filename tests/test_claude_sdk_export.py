@@ -4,6 +4,7 @@ import io
 import json
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -42,13 +43,14 @@ class ClaudeSdkExport(unittest.TestCase):
                 with patch("builtins.open", side_effect=lambda *a, **kw: io.BytesIO(data)), \
                      patch("os.path.getsize", return_value=len(data)):
                     picker = sessions.claude(Path("fixture.jsonl"))
-                with patch.object(sys, "argv", ["extract.py", "fixture.jsonl", "-o", "out.json",
-                                               "--home", "/demo-home", "--no-git-identity"]), \
-                     patch("builtins.open", return_value=io.StringIO(text)), \
-                     patch.object(Path, "write_text", autospec=True) as sink, \
-                     contextlib.redirect_stderr(io.StringIO()):
-                    extract.main()
-                run = json.loads(sink.call_args.args[1])
+                with tempfile.TemporaryDirectory() as tmp:
+                    output = Path(tmp) / "out.json"
+                    with patch.object(sys, "argv", ["extract.py", "fixture.jsonl", "-o", str(output),
+                                                   "--home", "/demo-home", "--no-git-identity"]), \
+                         patch("builtins.open", return_value=io.StringIO(text)), \
+                         contextlib.redirect_stderr(io.StringIO()):
+                        extract.main()
+                    run = json.loads(output.read_text(encoding="utf-8"))
                 self.assertIs(picker["automated"], expected)
                 self.assertIs(run["automated"], expected)
                 self.assertEqual(run["originator"], originator)
