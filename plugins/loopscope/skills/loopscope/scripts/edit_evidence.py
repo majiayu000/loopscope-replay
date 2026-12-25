@@ -59,11 +59,24 @@ def edit_summary(r, path, change, bounded_preview, added, removed):
     }
 
 
+def content_rows(content):
+    return content.count("\n") + int(bool(content) and not content.endswith("\n"))
+
+
+def codex_edit(r, path, change):
+    kind, diff, content = change.get("type"), change.get("unified_diff"), change.get("content")
+    if not diff and kind in ("add", "delete") and isinstance(content, str):
+        # Count literal rows without placing a newly created or deleted file's body in the replay.
+        count = content_rows(content)
+        return edit_summary(r, path, kind, "", count if kind == "add" else 0, count if kind == "delete" else 0)
+    return edit(r, path, kind, diff or "")
+
+
 def write_edit(r, path, content):
     # A fallback Write supplies raw file contents, not a unified diff.
     # Count LF rows directly: Unicode separators and literal plus signs
     # in content must not affect the change count. Keep the existing
     # bounded, redacted diff-style preview independent of those counts.
-    added = content.count("\n") + int(bool(content) and not content.endswith("\n"))
+    added = content_rows(content)
     bounded_preview = preview_lines(content.splitlines(), 30, 4, 160, "+")
     return edit_summary(r, path, "create", bounded_preview, added, 0)
