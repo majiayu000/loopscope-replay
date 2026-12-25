@@ -19,7 +19,7 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from edit_evidence import edit, preview, write_edit
+from edit_evidence import codex_edit, edit, preview, write_edit
 from privacy import SECRET, outside_repo, require_clean, usable_cwd
 from prompts import claude_prompt, codex_prompt, codex_text, text_of
 from report_output import write_report
@@ -312,7 +312,7 @@ def parse_codex(rows, r):
                     open_call["other"].append({"type": f"FileChange ({outcome})"})
                     continue
                 for path, change in (item.get("changes") or {}).items():
-                    open_call["edits"].append(edit(r, path, change.get("type"), change.get("unified_diff") or ""))
+                    open_call["edits"].append(codex_edit(r, path, change))
             elif kind in ("McpToolCall", "SubAgentActivity", "ImageView", "Extension"):
                 # Named tool calls were already recorded from the script; keep only unnamed ones.
                 if not any(o["type"] not in ("wait", "stdin") for o in open_call["other"]):
