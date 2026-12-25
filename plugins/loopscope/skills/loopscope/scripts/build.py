@@ -139,6 +139,7 @@ PYTEST_NONRUN_OPTIONS = HELP_OPTIONS | {
     "--collect-only", "--collectonly", "--co",
     "--version", "--fixtures", "--fixtures-per-test", "--markers",
     "--setup-only", "--setuponly", "--setup-plan", "--setupplan",
+    "--cache-show",
 }
 
 
@@ -255,7 +256,7 @@ def runs_tests(command):
                     if runner == "cargo test" and libtest_information_only(tokens):
                         return False
                     break
-                if arg in nonrun_options:
+                if arg in nonrun_options or (runner.endswith("pytest") and arg.startswith("--cache-show=")):
                     return False
         except ValueError:
             return False
