@@ -3,11 +3,17 @@ import re
 
 
 def preview(text, head=14, tail=6, width=160):
-    lines = text.splitlines()
+    return preview_lines(text.splitlines(), head, tail, width)
+
+
+def preview_lines(lines, head, tail, width, prefix=""):
+    def clipped(line):
+        return prefix + line[:width - len(prefix)]
+
     if len(lines) <= head + tail:
-        return "\n".join(line[:width] for line in lines)
-    visible_head = [line[:width] for line in lines[:head]]
-    visible_tail = [line[:width] for line in lines[-tail:]] if tail else []
+        return "\n".join(clipped(line) for line in lines)
+    visible_head = [clipped(line) for line in lines[:head]]
+    visible_tail = [clipped(line) for line in lines[-tail:]] if tail else []
     return "\n".join(visible_head + [f"… {len(lines) - head - tail} lines omitted …"] + visible_tail)
 
 
@@ -42,13 +48,13 @@ def edit(r, path, change, diff):
             if old_left or not line.startswith("---"):
                 removed += 1
             old_left = max(0, old_left - 1)
-    return edit_summary(r, path, change, diff, added, removed)
+    return edit_summary(r, path, change, preview(diff, 30, 4), added, removed)
 
 
-def edit_summary(r, path, change, diff, added, removed):
+def edit_summary(r, path, change, bounded_preview, added, removed):
     return {
         "path": r.path(path), "change": change, "added": added, "removed": removed,
-        "diff": r.clean(preview(diff, 30, 4), "diff"),
+        "diff": r.clean(bounded_preview, "diff"),
     }
 
 
@@ -58,5 +64,5 @@ def write_edit(r, path, content):
     # in content must not affect the change count. Keep the existing
     # bounded, redacted diff-style preview independent of those counts.
     added = content.count("\n") + int(bool(content) and not content.endswith("\n"))
-    diff = "\n".join("+" + line for line in content.splitlines())
-    return edit_summary(r, path, "create", diff, added, 0)
+    bounded_preview = preview_lines(content.splitlines(), 30, 4, 160, "+")
+    return edit_summary(r, path, "create", bounded_preview, added, 0)
