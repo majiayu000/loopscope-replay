@@ -8,10 +8,10 @@ from test_pipeline import extract
 
 
 class FailedClaudeEdits(unittest.TestCase):
-    def replay(self, name, failed):
+    def replay(self, name, failed, content="one\ntwo", patch=None):
         target = {"notebook_path" if name == "NotebookEdit" else "file_path": "/Users/alice/proj/file.txt"}
         if name == "Write":
-            target["content"] = "one\ntwo"
+            target["content"] = content
         rows = [
             {"type": "user", "cwd": "/Users/alice/proj", "timestamp": "2026-01-01T00:00:00Z",
              "message": {"role": "user", "content": "Update the file"}},
@@ -23,7 +23,7 @@ class FailedClaudeEdits(unittest.TestCase):
              "message": {"role": "user", "content": [
                  {"type": "tool_result", "tool_use_id": "call", "content": "denied" if failed else "ok",
                   "is_error": failed}
-             ]}, "toolUseResult": {} if name == "Write" else
+             ]}, "toolUseResult": ({"structuredPatch": patch} if patch is not None else {}) if name == "Write" else
              {"structuredPatch": [{"lines": ["-old", "+new"]}]}},
         ]
         if failed is None:
@@ -65,3 +65,34 @@ class FailedClaudeEdits(unittest.TestCase):
                 self.assertEqual(call["tool"], name)
                 self.assertEqual(call["edits"], [])
                 self.assertEqual(call["other"], [{"type": name + " (unconfirmed)"}])
+
+    def test_write_fallback_counts_content_lf_rows_not_diff_headers(self):
+        cases = (
+            ("", 0), ("\n", 1), ("a", 1), ("a\n", 1),
+            ("a\n\n", 2), ("a\r\nb\r\n", 2),
+            ("+++\ntitle = 'Example'\n+++\n", 3), ("++i\n", 1),
+            *((f"before{sep}after\n", 1) for sep in
+              ("\r", "\v", "\f", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029")),
+        )
+        for content, added in cases:
+            with self.subTest(content=repr(content)):
+                data = self.replay("Write", False, content)
+                counts = data["derived"]
+                edit = data["steps"][0]["calls"][0]["edits"][0]
+                self.assertEqual((counts["files_edited"], counts["lines_added"], counts["lines_removed"]),
+                                 (1, added, 0))
+                self.assertEqual((edit["change"], edit["added"], edit["removed"]), ("create", added, 0))
+
+    def test_write_structured_patch_takes_precedence_and_preview_is_redacted(self):
+        data = self.replay("Write", False, "++i\n" * 55,
+                           [{"lines": ["@@ -1 +1 @@", "-old", "+new"]}])
+        edit = data["steps"][0]["calls"][0]["edits"][0]
+        self.assertEqual((edit["added"], edit["removed"]), (1, 1))
+        content = "\n".join(["Alice Example"] + ["a" * 200] * 40 + ["last"])
+        data = self.replay("Write", False, content)
+        edit = data["steps"][0]["calls"][0]["edits"][0]
+        self.assertEqual(edit["added"], 42)
+        self.assertNotIn("Alice Example", edit["diff"])
+        self.assertIn("lines omitted", edit["diff"])
+        self.assertIn("+last", edit["diff"])
+        self.assertLessEqual(max(map(len, edit["diff"].splitlines())), 160)
