@@ -207,6 +207,31 @@ def go_information_only(args):
     return compile_only or bool(list_pattern)
 
 
+def before_shell_comment(args):
+    """Only a bare # at the start of a shell word introduces a comment."""
+    # Parameter/command substitutions need a full shell parser; keep existing behavior.
+    if "#" not in args or "$" in args or "`" in args:
+        return args
+    quote, escaped, start = None, False, True
+    for i, ch in enumerate(args):
+        if escaped:
+            escaped = False
+        elif ch == "\\" and quote != "'":
+            escaped = True
+        elif quote is not None:
+            if ch == quote:
+                quote = None
+        elif ch in {"'", '"'}:
+            quote = ch
+        elif ch in " \t\n":
+            start = True
+            continue
+        elif ch == "#" and start:
+            return args[:i]
+        start = False
+    return args
+
+
 def runs_tests(command):
     match = TEST_CMD.match(command)
     if not match:
@@ -216,6 +241,8 @@ def runs_tests(command):
                       else HELP_OPTIONS if runner.endswith("unittest")
                       else HELP_OPTIONS | {"--no-run"} if runner.startswith("cargo ") else ())
     args = command[match.end("runner"):]
+    if runner.endswith("pytest"):
+        args = before_shell_comment(args)
     # Direct discovery-only invocations list tests without executing them.
     # Keep this narrow: combined flags, configuration values, and positional
     # arguments may have different semantics.
