@@ -148,6 +148,18 @@ def codex_automated(meta):
             or isinstance(meta.get("source"), dict))
 
 
+def command_seconds(duration):
+    """A missing Codex timing is unknown, while a recorded zero is measurable."""
+    if not isinstance(duration, dict) or not ("secs" in duration or "nanos" in duration):
+        return None
+    seconds, nanos = duration.get("secs", 0), duration.get("nanos", 0)
+    # Serialized Rust Duration uses unsigned integer seconds and subsecond nanos.
+    if (type(seconds) is not int or not 0 <= seconds < 2**64
+            or type(nanos) is not int or not 0 <= nanos < 1_000_000_000):
+        return None
+    return round(seconds + nanos / 1e9, 2)
+
+
 def parse_codex(rows, r):
     meta = next(x["payload"] for x in rows if x["type"] == "session_meta")
     turn = next((x["payload"] for x in rows if x["type"] == "turn_context"), {})
@@ -283,12 +295,11 @@ def parse_codex(rows, r):
             if kind == "CommandExecution":
                 cmd = " && ".join(c.get("cmd", "") for c in item.get("parsed_cmd", [])) or " ".join(item.get("command", []))
                 out = item.get("aggregated_output") or item.get("stdout") or ""
-                dur = item.get("duration") or {}
                 open_call["commands"].append({
                     "cmd": r.clean(cmd, "command"),
                     "types": sorted({c.get("type", "unknown") for c in item.get("parsed_cmd", [])}),
                     "exit_code": item.get("exit_code"),
-                    "seconds": round(dur.get("secs", 0) + dur.get("nanos", 0) / 1e9, 2),
+                    "seconds": command_seconds(item.get("duration")),
                     "output_chars": len(out),
                     "output": None if r.personal(cmd) else r.clean(preview(out), "command output"),
                 })
