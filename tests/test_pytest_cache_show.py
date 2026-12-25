@@ -25,6 +25,23 @@ class PytestCacheEvidence(unittest.TestCase):
             with self.subTest(cmd=cmd):
                 self.assertEqual(review({"edit": True}, {cmd: 0})["state"], "test")
 
+    def test_shell_comments_do_not_change_pytest_evidence(self):
+        for command in (
+            "pytest -q # --cache-show", "python3 -m pytest -q # --cache-show=cache/nodeids",
+            "pytest --cache-clear # --cache-show", "pytest -q # '--cache-show",
+            "pytest -k 'case' # --cache-show",
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(review({"edit": True}, {command: 0})["state"], "test")
+        for command in (
+            "pytest --cache-show # ignored", "pytest -q case#one --cache-show",
+            "pytest -q '#argument' --cache-show", r"pytest -q \#argument --cache-show",
+            r"pytest -q a\ #b --cache-show", "pytest -q ''#b --cache-show",
+            "pytest -q ${selection:-case # inside} --cache-show",
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(review({"edit": True}, {command: 0})["state"], "unverified")
+
     def test_rendered_cache_inspection_does_not_verify_an_edit(self):
         with tempfile.TemporaryDirectory() as directory:
             log, story, output = [Path(directory) / name for name in ("run.json", "article.json", "out.html")]
