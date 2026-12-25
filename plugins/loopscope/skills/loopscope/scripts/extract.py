@@ -154,6 +154,17 @@ def parse_codex(rows, r):
     start = next((x for x in rows if (x.get("payload") or {}).get("type") == "task_started"), rows[0])
     if not r.repo:
         cwd = next((value for value in (turn.get("cwd"), meta.get("cwd")) if usable_cwd(value)), "")
+        # Recover from malformed opening metadata without applying a later
+        # project's directory to work already recorded in the session.
+        if not cwd:
+            for row in rows:
+                if row["type"] not in ("session_meta", "turn_context"):
+                    break
+                if row["type"] == "turn_context":
+                    value = (row.get("payload") or {}).get("cwd")
+                    if usable_cwd(value):
+                        cwd = value
+                        break
         r.repo = cwd.rstrip("/") or None
     model = turn.get("model") or "unknown"
     t0 = ts(start["timestamp"])

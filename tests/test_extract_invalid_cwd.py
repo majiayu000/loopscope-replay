@@ -49,3 +49,35 @@ class ExtractInvalidCwd(unittest.TestCase):
                         self.assertEqual(self.replay(agent, bad, valid), expected)
             with self.subTest(override=bad):
                 self.assertEqual(self.replay('claude', bad, False, override=True), ('synthetic preview', 17))
+
+    def test_codex_recovers_only_opening_turn_directories(self):
+        root = '/tmp/replay-project'
+        other = '/tmp/other-project'
+        message = 'Review ' + root + '/sample.txt'
+
+        def event(kind, **payload):
+            return {'type': kind, 'timestamp': '2026-01-01T00:00:00Z', 'payload': payload}
+
+        prompt = event('event_msg', type='user_message', message=message)
+        started = event('event_msg', type='task_started')
+        later = event('turn_context', cwd=root)
+        empty_turn = {'type': 'turn_context', 'timestamp': '2026-01-01T00:00:00Z'}
+        cases = [
+            ('opening fallback', None, ' ', [later, prompt], None, 'Review /repo/sample.txt'),
+            ('empty turn envelope', None, ' ', [empty_turn, later, prompt], None, 'Review /repo/sample.txt'),
+            ('after prompt', None, ' ', [prompt, later], None, message),
+            ('after task start', None, ' ', [started, later, prompt], None, message),
+            ('known session', other, ' ', [later, prompt], None, message),
+            ('known first turn', None, other, [later, prompt], None, message),
+            ('explicit repo', None, ' ', [later, prompt], other, message),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            source, out = Path(tmp) / 'session.jsonl', Path(tmp) / 'run.json'
+            for label, session_cwd, turn_cwd, tail, override, expected in cases:
+                with self.subTest(case=label):
+                    rows = [event('session_meta', cwd=session_cwd), event('turn_context', cwd=turn_cwd), *tail]
+                    source.write_text('\n'.join(map(json.dumps, rows)), encoding='utf-8')
+                    args = ['--repo', override] if override else []
+                    result = run('extract.py', source, '--home', '/Users/alice', '--no-git-identity', *args, '-o', out)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(json.loads(out.read_text())['task'], expected)
