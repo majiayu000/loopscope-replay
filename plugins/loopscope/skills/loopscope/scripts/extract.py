@@ -22,7 +22,7 @@ from pathlib import Path
 from edit_evidence import codex_edit, edit, preview, write_edit
 from privacy import SECRET, outside_repo, require_clean, usable_cwd
 from prompts import claude_prompt, codex_prompt, codex_text, text_of
-from report_output import write_report
+from report_output import require_distinct_output, write_report
 
 # USD per 1M tokens at public list prices, dated snapshot.
 # fresh = uncached input, cached = cache read, write_5m / write_1h = cache writes
@@ -794,6 +794,7 @@ def main():
                     help="extra text to hide wherever it appears (a name, a handle, a client); repeatable")
     ap.add_argument("--no-git-identity", action="store_true", help="do not auto-hide git user.name / user.email")
     args = ap.parse_args()
+    require_distinct_output(args.out, args.session)
     rows = []
     with open(args.session, encoding="utf-8-sig") as source:
         for number, line in enumerate(source, 1):
