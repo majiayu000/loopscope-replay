@@ -304,6 +304,13 @@ def parse_codex(rows, r):
                     "output": None if r.personal(cmd) else r.clean(preview(out), "command output"),
                 })
             elif kind == "FileChange":
+                # The event is complete even when the patch itself was declined or failed.
+                # Older exports omit the optional patch status.
+                status = item.get("status")
+                if status is not None and status != "completed":
+                    outcome = status if status in ("declined", "failed") else "unconfirmed"
+                    open_call["other"].append({"type": f"FileChange ({outcome})"})
+                    continue
                 for path, change in (item.get("changes") or {}).items():
                     open_call["edits"].append(edit(r, path, change.get("type"), change.get("unified_diff") or ""))
             elif kind in ("McpToolCall", "SubAgentActivity", "ImageView", "Extension"):
