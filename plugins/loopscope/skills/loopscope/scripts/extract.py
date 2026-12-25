@@ -423,7 +423,8 @@ def claude_tool(r, block, result, structured):
         if not diff and name == "Write":
             call["edits"].append(write_edit(r, path, inp.get("content") or ""))
         else:
-            call["edits"].append(edit(r, path, "create" if name == "Write" else "update", diff))
+            call["edits"].append(edit(r, path, "create" if name == "Write" else "update", diff,
+                                      hunk_lines=True))
     elif name in ("Agent", "Task"):
         call["other"].append({"type": "subagent"})
     else:
