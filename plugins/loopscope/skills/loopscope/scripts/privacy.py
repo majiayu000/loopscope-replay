@@ -1,4 +1,5 @@
 """Shared checks for local replay files. Never echo a matched string."""
+import os
 import posixpath
 import re
 
@@ -28,6 +29,18 @@ def sensitive(value):
 def require_clean(value, source):
     if sensitive(value):
         raise SystemExit(f"{source}: private-looking string detected. Review the file locally before continuing.")
+
+
+def usable_cwd(value):
+    """Only path-shaped text that can survive filesystem and UTF-8 output."""
+    if not isinstance(value, str) or not value.strip() or "\0" in value:
+        return False
+    try:
+        value.encode("utf-8")
+        os.fsencode(value)
+    except UnicodeError:
+        return False
+    return True
 
 
 def outside_repo(target, repo, home):

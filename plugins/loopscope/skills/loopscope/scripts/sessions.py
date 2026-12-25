@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 
 from extract import claude_finished, codex_automated
-from privacy import SECRET
+from privacy import SECRET, usable_cwd
 from prompts import as_object, claude_prompt, codex_prompt
 
 RUNNING_S = 600
@@ -99,18 +99,6 @@ def codex_tail_finished(rows):
     # When the start is outside the retained tail, the terminal is the only
     # available lifecycle evidence, matching the previous bounded behavior.
     return bool(terminals)
-
-
-def usable_cwd(value):
-    """Only path-shaped text that can survive filesystem and UTF-8 output."""
-    if not isinstance(value, str) or not value.strip() or "\0" in value:
-        return False
-    try:
-        value.encode("utf-8")
-        os.fsencode(value)
-    except UnicodeError:
-        return False
-    return True
 
 
 def codex(path):
