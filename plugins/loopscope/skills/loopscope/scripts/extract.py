@@ -453,20 +453,27 @@ def turn_bounds(steps):
     return sorted(bounds.items())
 
 
+def claude_tool_id(value):
+    """Return an opaque tool identifier only when it can link a result to a call."""
+    return value if isinstance(value, str) and value.strip() else None
+
+
 def parse_claude(rows, r):
     rows = [x for x in rows if isinstance(x, dict)]
     first = next((x for x in rows if x.get("cwd")), {})
     if not r.repo:
         cwd = next((x["cwd"] for x in rows if usable_cwd(x.get("cwd"))), "")
         r.repo = cwd.rstrip("/") or None
-    results, structured = {}, {}
+    results = {}
     for x in rows:
         message = x.get("message")
         if x.get("type") == "user" and isinstance(message, dict) and isinstance(message.get("content"), list):
             for c in message["content"]:
                 if isinstance(c, dict) and c.get("type") == "tool_result":
-                    results[c.get("tool_use_id")] = c
-                    structured[c.get("tool_use_id")] = x.get("toolUseResult") if isinstance(x.get("toolUseResult"), dict) else None
+                    tool_id = claude_tool_id(c.get("tool_use_id"))
+                    if tool_id is not None:
+                        detail = x.get("toolUseResult")
+                        results[tool_id] = (c, detail if isinstance(detail, dict) else None)
 
     context, task, steps, events = [], None, [], []
     by_id, turn, seen_assistant, version, model = {}, 0, False, None, None
@@ -541,7 +548,8 @@ def parse_claude(rows, r):
                     if isinstance(text, str) and text.strip():
                         step["messages"].append(r.clean(text, "assistant message"))
                 elif block.get("type") == "tool_use":
-                    step["calls"].append(claude_tool(r, block, results.get(block.get("id")), structured.get(block.get("id"))))
+                    result, detail = results.get(claude_tool_id(block.get("id")), (None, None))
+                    step["calls"].append(claude_tool(r, block, result, detail))
     for s in steps:
         # A fragment may report only the aggregate. Infer the short-lived
         # remainder once, after collecting any hourly writes for this response.
