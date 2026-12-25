@@ -444,12 +444,14 @@ def require_titles(art):
 
 def main():
     from privacy import require_clean
+    from report_output import require_distinct_output
 
     ap = argparse.ArgumentParser()
     ap.add_argument("run")
     ap.add_argument("article")
     ap.add_argument("-o", "--out", required=True)
     args = ap.parse_args()
+    require_distinct_output(args.out, args.run, args.article)
     run = json.loads(Path(args.run).read_text(encoding="utf-8-sig"))
     art = json.loads(Path(args.article).read_text(encoding="utf-8-sig"))
     require_clean(run, "run.json")

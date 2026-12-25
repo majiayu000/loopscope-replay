@@ -5,6 +5,17 @@ import stat
 from pathlib import Path
 
 
+def require_distinct_output(destination, *inputs):
+    """A misspelled output must not replace a source or another name for it."""
+    try:
+        output_stat = os.stat(destination)
+    except FileNotFoundError:
+        return
+    for source in inputs:
+        if os.path.samestat(output_stat, os.stat(source)):
+            raise SystemExit(f"output must differ from input: {source}")
+
+
 def write_report(run, destination):
     # Stream the report instead of materializing a second full copy as text.
     with Path(destination).open("w", encoding="utf-8") as output:
