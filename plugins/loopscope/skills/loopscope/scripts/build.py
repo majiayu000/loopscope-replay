@@ -138,6 +138,7 @@ HELP_OPTIONS = {"-h", "--help"}
 PYTEST_NONRUN_OPTIONS = HELP_OPTIONS | {
     "--collect-only", "--collectonly", "--co",
     "--version", "--fixtures", "--fixtures-per-test", "--markers",
+    "--setup-only", "--setuponly", "--setup-plan", "--setupplan",
 }
 
 
