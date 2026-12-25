@@ -256,9 +256,7 @@ def runs_tests(command):
     nonrun_options = (PYTEST_NONRUN_OPTIONS if runner.endswith("pytest")
                       else HELP_OPTIONS if runner.endswith("unittest")
                       else HELP_OPTIONS | {"--no-run"} if runner.startswith("cargo ") else ())
-    args = command[match.end("runner"):]
-    if runner.endswith("pytest"):
-        args = before_shell_comment(args)
+    args = before_shell_comment(command[match.end("runner"):])
     # Direct discovery-only invocations list tests without executing them.
     # Keep this narrow: combined flags, configuration values, and positional
     # arguments may have different semantics.
@@ -275,7 +273,7 @@ def runs_tests(command):
         # recipe ran. Only recognize a standalone switch: -f, for example,
         # may consume a file name that looks exactly like one of these flags.
         try:
-            make_args = shlex.split(before_shell_comment(args))
+            make_args = shlex.split(args)
         except ValueError:
             return False
         if len(make_args) == 1 and make_args[0] in {
