@@ -49,6 +49,11 @@ def main():
     ap.add_argument("--uninstall", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
+    # A link can be created even when its target does not exist. Detect an
+    # incomplete checkout before changing any agent's skill directory.
+    manifest = os.path.join(SRC, "SKILL.md")
+    if not a.uninstall and not os.path.isfile(manifest):
+        ap.error(f"missing skill entry file: {manifest}. Extract or clone the complete LoopScope folder.")
     for dest in LINKS:
         (unlink if a.uninstall else link)(dest, a.dry_run)
 
