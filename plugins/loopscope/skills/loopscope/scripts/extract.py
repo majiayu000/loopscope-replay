@@ -775,6 +775,8 @@ def main():
             # just as the session picker and Claude parser already do.
             if isinstance(record, dict):
                 rows.append(record)
+    if not rows:
+        raise SystemExit("session JSONL contains no event objects")
     r = Redactor(args.repo, args.home, args.redact + ([] if args.no_git_identity else git_identity()))
     # Untagged objects may carry Claude session metadata. Keep them for
     # Claude, but do not count or parse them as Codex event envelopes.
