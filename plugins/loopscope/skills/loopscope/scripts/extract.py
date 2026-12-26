@@ -391,9 +391,13 @@ def claude_tool(r, block, result, structured):
     failed = bool(result and result.get("is_error"))
     if name == "Bash":
         cmd = inp.get("command", "")
+        background_id = (structured or {}).get("backgroundTaskId")
+        # A successful background launch acknowledges the job, not its eventual exit.
+        backgrounded = isinstance(background_id, str) and bool(background_id.strip())
+        exit_code = 1 if failed else 0 if result and not backgrounded else None
         call["commands"].append({
             "cmd": r.clean(cmd, "command"), "types": ["unknown"],
-            "exit_code": (1 if failed else 0) if result else None, "seconds": None,
+            "exit_code": exit_code, "seconds": None,
             "output_chars": len(out), "output": None if r.personal(cmd) else r.clean(preview(out), "command output"),
         })
     elif name in ("Read", "Grep", "Glob"):
