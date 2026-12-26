@@ -9,7 +9,7 @@ Usage: python3 check.py RUN.json ARTICLE.json
 2. No local paths, emails or secret-looking strings, in the article or in run.json.
 3. Every step note refers to a step that exists (missing notes are only reported).
 4. A headline, a plain summary (task, result) and ordered stages exist, without jargon.
-   One-step replays use one stage; longer replays use 2-6 stages.
+   Use no stages without observed steps, one stage for one step, and 2-6 stages otherwise.
 5. Text budgets (warnings only): short headline, summary, stage and step titles; at most 5 uncertain items.
 Exits non-zero and lists each problem with its location.
 """
@@ -165,7 +165,10 @@ def main():
         if not summary.get(key):
             problems.append(f"summary.{key}: missing; say in one plain sentence what the agent was asked to do and what came of it")
     phases = article.get("phases", [])
-    if len(run["steps"]) == 1:
+    if not run["steps"]:
+        if phases:
+            problems.append("phases: use no stages when no steps were recorded")
+    elif len(run["steps"]) == 1:
         if len(phases) != 1:
             problems.append(f"phases: {len(phases)} given; use one stage for a one-step replay")
     elif not 2 <= len(phases) <= 6:
