@@ -349,49 +349,82 @@ def runs_tests(command):
 
 
 def test_recap(run, classify=None):
-    """Link observed steps only. Identical command text does not imply identical coverage."""
+    """Link observed steps only, using a deterministic command classifier."""
     classify = runs_tests if classify is None else classify
-    tests, last_edit = [], None
-    for step in run["steps"]:
-        number = step["step"]
-        if any(call["edits"] for call in step["calls"]):
-            last_edit = number
-        for call in step["calls"]:
-            for m in call["commands"]:
-                if classify(m["cmd"]):
-                    tests.append((number, m["cmd"].strip(), m["exit_code"]))
+    def commands_backwards():
+        for step in reversed(run["steps"]):
+            for call in reversed(step["calls"]):
+                for command in reversed(call["commands"]):
+                    yield step["step"], command
 
-    # A step may contain parallel commands. Only use distinct, strictly later
-    # steps for a recheck, never the order of calls within one model response.
+    last_edit = failed = None
+    rejected_nonzero = 0
+    for step in reversed(run["steps"]):
+        if last_edit is None and any(c["edits"] for c in step["calls"]):
+            last_edit = step["step"]
+        if failed is None:
+            for call in reversed(step["calls"]):
+                for m in reversed(call["commands"]):
+                    if m["exit_code"] not in (None, 0):
+                        if classify(m["cmd"]):
+                            failed = (step["step"], m["cmd"].strip(), m["exit_code"])
+                            break
+                        rejected_nonzero += 1
+                if failed is not None:
+                    break
+        if last_edit is not None and failed is not None:
+            break
+    if failed is None and last_edit is None:
+        return None
+
+    # Keep at most three selected results. Scan backward in recorded order
+    # rather than retaining a tuple for every test (even for unsorted steps).
+    cutoff = max(last_edit, failed[0]) if last_edit is not None and failed else (
+        failed[0] if failed else last_edit)
+    result = repeat = earlier = None
+    for n, m in commands_backwards():
+        # The first scan rejected a known number of nonzero commands in
+        # this same reverse traversal before finding a failing test. Skip
+        # those already classified non-tests, even with unsorted steps.
+        if rejected_nonzero and m["exit_code"] not in (None, 0):
+            rejected_nonzero -= 1
+            continue
+        later = n > cutoff and (result is None or (failed and repeat is None))
+        before = failed and n < failed[0] and earlier is None
+        if not (later or before):
+            continue
+        same = failed and m["cmd"].strip() == failed[1]
+        if not ((later and (result is None or same)) or (before and same)):
+            continue
+        if not classify(m["cmd"]):
+            continue
+        test = (n, m["cmd"].strip(), m["exit_code"])
+        if later:
+            if result is None:
+                result = test
+            if same:
+                repeat = test
+        elif before and same:
+            earlier = test
+        if result is not None and (not failed or (repeat is not None and earlier is not None)):
+            break
+
+    # Strictly distinct steps are the only evidence of a retry or earlier run.
     def evidence(test, role):
         return {"step": test[0], "role": role, "code": test[2]}
 
-    failed = next((t for t in reversed(tests) if t[2] not in (None, 0)), None)
     points = []
     if failed:
-        earlier = next((t for t in reversed(tests) if t[0] < failed[0] and t[1] == failed[1]), None)
         if earlier and earlier[2] == 0:
             points.append(evidence(earlier, "earlier"))
         points.append(evidence(failed, "failed"))
     if last_edit is not None and (not failed or last_edit > failed[0]):
         points.append({"step": last_edit, "role": "edit"})
-    if not points:
-        return None
-
-    # Only cite tests after the last observed edit or failure. An earlier
-    # green result says nothing about a newer version of the files.
-    cutoff = points[-1]["step"]
-    # Search the existing history backwards instead of allocating a second
-    # list of all subsequent results. The latest eligible retry wins.
-    result = next((t for t in reversed(tests) if t[0] > cutoff), None)
     if result is None:
         state = "unverified" if points[-1]["role"] == "edit" else "failed"
     else:
-        role = "test"
-        if failed:
-            repeat = next((t for t in reversed(tests)
-                           if t[0] > cutoff and t[1] == failed[1]), None)
-            result, role = (repeat, "repeat") if repeat else (result, "different")
+        role = "test" if not failed else "repeat" if repeat else "different"
+        result = repeat or result
         points.append(evidence(result, role))
         state = "unknown" if result[2] is None else role
     return {"points": points, "state": state}
