@@ -26,6 +26,14 @@ async function test() {
         const evidence = {prev_hit_pct:80, next_hit_pct:20, recovered_next:false, same_model:true}
         run.steps[1].cache_event = {...evidence, type:'long_gap', gap_s:3661}
         run.steps[2].cache_event = {...evidence, type:'server_miss', gap_s:3, reported_reason:'fixture-reason'}
+        // A recorded successor can have no input tokens, hence no hit percentage.
+        const miss = {...evidence, type:'server_miss', gap_s:3, next_hit_pct:null}
+        run.steps[3].cache_event = miss
+        Object.assign(run.steps[4], {input:0, cached:0, fresh:0})
+        run.steps[6].cache_event = {...miss, next_hit_pct:0}
+        run.steps[7].cached = 0
+        run.steps[7].fresh = run.steps[7].input
+        run.steps[run.steps.length - 1].cache_event = miss
         return start + JSON.stringify(run).replace(/</g, '\\u003c') + end
       })
       const replay = await browser.newPage({offline:true})
@@ -43,6 +51,14 @@ async function test() {
         assert.equal(await event.locator('b').textContent(), '⚠ ' + missTitle)
         assert.match(await event.innerText(), /fixture-reason/)
         assert.doesNotMatch(await event.innerText(), /OpenAI/)
+        const english = folder === 'csv-replay-en'
+        const checkNext = async (position, expected) => {
+          await replay.locator('#seek').fill(String(position))
+          assert.ok((await event.locator('li').allTextContents()).includes(expected))
+        }
+        await checkNext(4, english ? 'next call: cache hit rate unavailable' : '下一步缓存命中率未知')
+        await checkNext(7, english ? 'next call 0% cached' : '下一步命中 0%')
+        await checkNext(await replay.locator('#seek').getAttribute('max'), english ? 'no next call' : '没有下一步')
       } finally { await replay.close() }
     }
     for (const width of [1280,390]) {
