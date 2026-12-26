@@ -248,6 +248,62 @@ def before_shell_comment(args):
     return args
 
 
+# GNU Make's informational/planning flags can be grouped with other short
+# options. Skip required option values (including a filename that starts
+# with '-') and never interpret arguments after the end-of-options marker.
+MAKE_NONRUN_SHORT = set("hnqtv")
+MAKE_FLAG_SHORT = set("bBmdeikLprsRSw")
+MAKE_VALUE_SHORT = set("CEfIoW")
+MAKE_OPTIONAL_SHORT = set("jlO")
+MAKE_NONRUN_LONG = {
+    "--help", "--version", "--dry-run", "--just-print", "--recon", "--question", "--touch",
+}
+MAKE_FLAG_LONG = {
+    "--always-make", "--environment-overrides", "--ignore-errors", "--keep-going",
+    "--check-symlink-times", "--print-data-base", "--no-builtin-rules", "--no-builtin-variables",
+    "--silent", "--quiet", "--no-silent", "--no-keep-going", "--stop", "--trace",
+    "--print-directory", "--no-print-directory", "--warn-undefined-variables",
+}
+MAKE_VALUE_LONG = {
+    "--directory", "--eval", "--file", "--makefile", "--include-dir",
+    "--old-file", "--assume-old", "--what-if", "--new-file", "--assume-new",
+    "--jobserver-style",
+}
+MAKE_OPTIONAL_LONG = {
+    "--debug", "--jobs", "--load-average", "--max-load", "--output-sync", "--shuffle",
+}
+
+
+def make_information_only(args):
+    tokens = iter(args)
+    for arg in tokens:
+        if arg == "--":
+            break
+        if arg.startswith("--"):
+            name, equals, _ = arg.partition("=")
+            if not equals and name in MAKE_NONRUN_LONG:
+                return True
+            if name in MAKE_VALUE_LONG:
+                if not equals:
+                    next(tokens, None)
+            elif name not in MAKE_OPTIONAL_LONG and (equals or name not in MAKE_FLAG_LONG):
+                # An unrecognized option could consume the next argument.
+                return False
+        elif arg.startswith("-"):
+            for i, flag in enumerate(arg[1:], 1):
+                if flag in MAKE_NONRUN_SHORT:
+                    return True
+                if flag in MAKE_VALUE_SHORT:
+                    if i == len(arg) - 1:
+                        next(tokens, None)
+                    break
+                if flag in MAKE_OPTIONAL_SHORT:
+                    break  # The remaining characters may be its value.
+                if flag not in MAKE_FLAG_SHORT:
+                    return False
+    return False
+
+
 def runs_tests(command):
     # A standalone final 2>&1 joins the output streams without masking the
     # runner's exit status. Leave pipelines, compound redirections and other
@@ -301,16 +357,12 @@ def runs_tests(command):
             if any(values == {True} for values in skip.values()):
                 return False
     if runner == "make test":
-        # A make planning/query exit status does not establish that a test
-        # recipe ran. Only recognize a standalone switch: -f, for example,
-        # may consume a file name that looks exactly like one of these flags.
+        # A planning, touch or information-only invocation is not evidence
+        # that the ordinary test recipe ran, regardless of its exit status.
         try:
-            make_args = shlex.split(args)
+            if make_information_only(shlex.split(args)):
+                return False
         except ValueError:
-            return False
-        if len(make_args) == 1 and make_args[0] in {
-            "-n", "--dry-run", "--just-print", "--recon", "-q", "--question",
-        }:
             return False
     if runner in {"npm test", "npm run test"}:
         # npm's own single informational option does not invoke the test script.
