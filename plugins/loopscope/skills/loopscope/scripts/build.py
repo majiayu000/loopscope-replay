@@ -280,6 +280,26 @@ def runs_tests(command):
         list_option = "--list" if runner == "playwright test" else "--listTests"
         if direct_args == [list_option]:
             return False
+    if runner == "mvn test" and ("-DskipTests" in args or "-Dmaven.test.skip" in args):
+        # Surefire's explicit skip switches do not run tests. Restrict this
+        # to direct properties and switches that cannot consume another word:
+        # e.g. the argument to -f can itself be named "-DskipTests".
+        try:
+            mvn_args = shlex.split(args)
+        except ValueError:
+            return False
+        skip = {}
+        for arg in mvn_args:
+            if arg in {"-q", "--quiet", "-B", "--batch-mode", "-ntp", "--no-transfer-progress"}:
+                continue
+            if not arg.startswith("-D") or len(arg) == 2:
+                break
+            name, equals, value = arg[2:].partition("=")
+            if name in {"skipTests", "maven.test.skip"}:
+                skip.setdefault(name, set()).add(not equals or value.lower() == "true")
+        else:
+            if any(values == {True} for values in skip.values()):
+                return False
     if runner == "make test":
         # A make planning/query exit status does not establish that a test
         # recipe ran. Only recognize a standalone switch: -f, for example,
