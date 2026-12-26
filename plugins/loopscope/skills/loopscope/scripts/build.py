@@ -358,15 +358,18 @@ def test_recap(run, classify=None):
                     yield step["step"], command
 
     last_edit = failed = None
+    rejected_nonzero = 0
     for step in reversed(run["steps"]):
         if last_edit is None and any(c["edits"] for c in step["calls"]):
             last_edit = step["step"]
         if failed is None:
             for call in reversed(step["calls"]):
                 for m in reversed(call["commands"]):
-                    if m["exit_code"] not in (None, 0) and classify(m["cmd"]):
-                        failed = (step["step"], m["cmd"].strip(), m["exit_code"])
-                        break
+                    if m["exit_code"] not in (None, 0):
+                        if classify(m["cmd"]):
+                            failed = (step["step"], m["cmd"].strip(), m["exit_code"])
+                            break
+                        rejected_nonzero += 1
                 if failed is not None:
                     break
         if last_edit is not None and failed is not None:
@@ -380,6 +383,12 @@ def test_recap(run, classify=None):
         failed[0] if failed else last_edit)
     result = repeat = earlier = None
     for n, m in commands_backwards():
+        # The first scan rejected a known number of nonzero commands in
+        # this same reverse traversal before finding a failing test. Skip
+        # those already classified non-tests, even with unsorted steps.
+        if rejected_nonzero and m["exit_code"] not in (None, 0):
+            rejected_nonzero -= 1
+            continue
         later = n > cutoff and (result is None or (failed and repeat is None))
         before = failed and n < failed[0] and earlier is None
         if not (later or before):

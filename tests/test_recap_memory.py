@@ -71,3 +71,31 @@ class RecapMemory(unittest.TestCase):
         self.assertEqual(build.test_recap({"steps": rows}), {"state": "repeat", "points": [
             {"step": 5, "role": "failed", "code": 1},
             {"step": 9, "role": "repeat", "code": 0}]})
+
+    def test_nonzero_suffix_is_not_classified_twice(self):
+        from functools import lru_cache
+
+        def step(n, cmd, code, edit=False):
+            return {"step": n, "calls": [{"commands": [{"cmd": cmd, "exit_code": code}],
+                                          "edits": [{"path": "sample.py"}] if edit else []}]}
+        n = 1500
+        tail = [step(i + 5, f"echo information-{i}", 1) for i in range(n)]
+        for has_failure in (False, True):
+            with self.subTest(has_failure=has_failure):
+                rows = [step(1, "pytest", 0), step(2, "pytest", 1 if has_failure else 0),
+                        step(3, "echo edit", 0, edit=True), step(4, "pytest", 0)] + tail
+                # Both the first and selection scans can see these nonzero
+                # informational commands after the failure (or in a history
+                # with no failed test); a bounded classifier cache cannot
+                # retain all distinct strings.
+                original = build.runs_tests
+                seen = {}
+                @lru_cache(maxsize=256)
+                def classify(cmd):
+                    seen[cmd] = seen.get(cmd, 0) + 1
+                    return original(cmd)
+                result = build.test_recap({"steps": rows}, classify)
+                self.assertEqual(result["state"], "repeat" if has_failure else "test")
+                self.assertEqual(result["points"][-1]["step"], 4)
+                self.assertEqual(sum(seen.get(f"echo information-{i}", 0) for i in range(n)), n)
+                self.assertTrue(all(seen.get(f"echo information-{i}") == 1 for i in range(n)))
