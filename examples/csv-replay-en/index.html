@@ -315,7 +315,7 @@ dialog canvas{width:100%;display:block;margin:16px 0;border-radius:12px}
   const T = zh ? {
     sec: '秒', min: '分钟', hour: '小时', duration: '从开始到交付', active: '实际工作时长', activeTurns: n => `实际工作时长 · 共 ${n} 轮`, calls: '次模型调用', hit: '输入 token 命中缓存', est: '按公开价估算',
     cache: '缓存读取', fresh: '新输入', write: '缓存写入', output: '输出（含推理）', window: '窗口占用', input: '输入',
-    reasoning: (n, t) => `▸ 推理 ${n} 段，${t} token，内容已加密，日志里不可读`, says: 'agent 写给用户',
+    reasoning: (n, t) => `▸ 推理 ${n} 段，${t} token。本回放不包含推理文本。`, says: 'agent 写给用户',
     hidden: n => `输出 ${n} 字符，读取的是仓库以外的个人文件，已隐藏`, failed: '失败', commands: n => `${n} 条命令`,
     part: '部分', tokens: 'token', tokShare: '占 token', cost: '估算金额', costShare: '占金额', prev: '上一步', next: '下一步',
     chart: '每次模型调用的输入 token，分为缓存与新输入', steps: '步骤', exit: c => `退出码 ${c}`,
@@ -334,7 +334,7 @@ dialog canvas{width:100%;display:block;margin:16px 0;border-radius:12px}
   } : {
     sec: 's', min: 'min', hour: 'h', duration: 'start to finish', active: 'time spent working', activeTurns: n => `time spent working · ${n} turns`, calls: 'model calls', hit: 'input tokens from cache', est: 'at public prices',
     cache: 'cache read', fresh: 'fresh input', write: 'cache write', output: 'output (incl. reasoning)', window: 'of window', input: 'input',
-    reasoning: (n, t) => `▸ ${n} reasoning block(s), ${t} tokens, encrypted in the log`, says: 'agent to user',
+    reasoning: (n, t) => `▸ ${n} reasoning block(s), ${t} tokens. Reasoning text is omitted from this replay.`, says: 'agent to user',
     hidden: n => `${n} characters from a personal file outside the repo, hidden`, failed: 'failed', commands: n => `${n} command(s)`,
     part: 'Part', tokens: 'Tokens', tokShare: 'Token share', cost: 'Est. cost', costShare: 'Cost share', prev: 'Previous', next: 'Next',
     chart: 'Input tokens per model call, split into cached and fresh', steps: 'Steps', exit: c => `exit ${c}`,
