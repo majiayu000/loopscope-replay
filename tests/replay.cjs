@@ -23,6 +23,7 @@ async function test() {
         const run = JSON.parse(json)
         assert.equal(run.synthetic, true)
         run.agent = 'Claude Code'
+        Object.assign(run.steps[1], {reasoning_blocks:2, reasoning:23})
         const evidence = {prev_hit_pct:80, next_hit_pct:20, recovered_next:false, same_model:true}
         run.steps[1].cache_event = {...evidence, type:'long_gap', gap_s:3661}
         run.steps[2].cache_event = {...evidence, type:'server_miss', gap_s:3, reported_reason:'fixture-reason'}
@@ -41,6 +42,10 @@ async function test() {
         await replay.setContent(fixture)
         await replay.locator('#seek').fill('2')
         await replay.locator('#step details summary').click()
+        const reasoning = await replay.locator('#step details .think').textContent()
+        assert.equal(reasoning, folder === 'csv-replay-en'
+          ? '▸ 2 reasoning block(s), 23 tokens. Reasoning text is omitted from this replay.'
+          : '▸ 推理 2 段，23 token。本回放不包含推理文本。')
         const event = replay.locator('#step .event')
         assert.ok(await event.isVisible())
         assert.equal(await event.locator('b').textContent(), '⚠ ' + gapTitle)
