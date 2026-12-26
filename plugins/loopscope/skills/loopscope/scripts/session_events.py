@@ -1,5 +1,5 @@
 """Shared session event identity, response boundaries and lifecycle evidence."""
-from prompts import claude_prompt
+from prompts import claude_prompt, claude_user_metadata
 
 
 def codex_automated(meta):
@@ -49,7 +49,7 @@ def claude_finished(rows, is_current=None):
         message = row.get("message")
         if not isinstance(message, dict):
             continue
-        if row.get("type") == "user":
+        if row.get("type") == "user" and not claude_user_metadata(row):
             return False
         if claude_model_response(row) and is_current(claude_response_id(row)):
             return message.get("stop_reason") == "end_turn"

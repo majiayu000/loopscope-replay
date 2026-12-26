@@ -47,9 +47,14 @@ def text_of(content):
     return ""
 
 
+def claude_user_metadata(row):
+    """These user envelopes describe the transcript rather than a new request."""
+    return row.get("isMeta") or row.get("isCompactSummary")
+
+
 def claude_prompt(row):
     """Share the same request boundary between the picker and the replay."""
-    if row.get("type") != "user" or row.get("isMeta") or row.get("isCompactSummary"):
+    if row.get("type") != "user" or claude_user_metadata(row):
         return ""
     message = row.get("message")
     content = message.get("content") if isinstance(message, dict) else None
