@@ -396,11 +396,36 @@ def claude_sdk_entrypoint(rows):
     return None
 
 
-def claude_finished(rows):
-    """Use the last well-formed conversation message as the completion signal."""
-    last = next((x for x in reversed(rows) if x.get("type") in ("assistant", "user")
-                 and isinstance(x.get("message"), dict)), {})
-    return last.get("type") == "assistant" and last["message"].get("stop_reason") == "end_turn"
+def claude_response_id(row):
+    value = row["message"].get("id") or row.get("requestId") or row.get("uuid")
+    # Only scalar IDs can be used as keys in the response index.
+    return value if value and not isinstance(value, (dict, list)) else None
+
+
+def claude_finished(rows, is_current=None):
+    """An older response's delayed fragments cannot close or reopen a newer request."""
+    if is_current is None:
+        # The picker has only its bounded tail, not the extractor's step index.
+        owners, turn = {}, 0
+        for row in rows:
+            if row.get("type") == "user" and claude_prompt(row):
+                turn += 1
+            elif row.get("type") == "assistant" and isinstance(row.get("message"), dict):
+                if sid := claude_response_id(row):
+                    owners.setdefault(sid, turn)
+
+        def is_current(sid):
+            return owners.get(sid, turn) == turn
+
+    for row in reversed(rows):
+        message = row.get("message")
+        if not isinstance(message, dict):
+            continue
+        if row.get("type") == "user":
+            return False
+        if row.get("type") == "assistant" and is_current(claude_response_id(row)):
+            return message.get("stop_reason") == "end_turn"
+    return False
 
 
 def claude_tool(r, block, result, structured):
@@ -506,7 +531,7 @@ def parse_claude(rows, r):
             if x.get("isApiErrorMessage") or m.get("model") == "<synthetic>":
                 continue
             seen_assistant = True
-            sid = m.get("id") or x.get("requestId") or x.get("uuid")
+            sid = claude_response_id(x)
             u = m.get("usage") or {}
             # Without a response identifier there is no evidence that two rows are fragments.
             step = by_id.get(sid) if sid else None
@@ -592,6 +617,10 @@ def parse_claude(rows, r):
     t0 = min([steps[0]["t_abs"]] + list(turn_start.values())) if steps else (earliest if earliest is not None else 0)
     for e in events:
         e["t"] = round(e["t"] - t0, 1)
+
+    def current_response(sid):
+        return sid not in by_id or by_id[sid]["turn"] == turn
+
     sdk = claude_sdk_entrypoint(rows)
     originator = first.get("entrypoint")
     if sdk and not originator:
@@ -603,7 +632,7 @@ def parse_claude(rows, r):
         # Keep the first observed request as the task, but only attach it to
         # the turn it started, even if earlier assistant steps lack a prompt.
         "turn_prompts": dict(zip(turn_start, prompts)) if prompts and 1 not in turn_start else None,
-        "finished": claude_finished(rows),
+        "finished": claude_finished(rows, current_response),
         "automated": bool(sdk or first.get("isSidechain")),
         "task": task, "context": context, "steps": steps, "events": events,
         "long_gap_s": 3600,  # Claude Code writes 1-hour cache entries
