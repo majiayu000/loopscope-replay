@@ -12,6 +12,7 @@ Automated runs (codex exec, claude -p / SDK, subagents) are hidden unless --all.
 import argparse
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -146,6 +147,20 @@ def claude(path, *, subagent=False):
             "calls": None, "finished": finished, "automated": bool(automated)}
 
 
+def compact_prompt(text, width=80):
+    """Match split/join whitespace normalization without storing omitted words."""
+    remaining, pieces = width, []
+    for word in re.finditer(r"\S+", text):
+        if pieces:
+            pieces.append(" ")
+            remaining -= 1
+        pieces.append(text[word.start():min(word.end(), word.start() + remaining)])
+        remaining -= len(pieces[-1])
+        if remaining <= 0:
+            break
+    return "".join(pieces)
+
+
 def configured_home(ap, variable, default):
     configured = os.environ.get(variable)
     if not configured:
@@ -220,7 +235,7 @@ def main():
         info["status"] = "finished" if info["finished"] else "running" if idle < RUNNING_S else "unfinished"
         info["last_write"] = time.strftime("%m-%d %H:%M", time.localtime(stamp.st_mtime))
         info["path"] = str(path)
-        info["prompt"] = "[hidden]" if SECRET.search(info["prompt"]) else " ".join(info["prompt"].split())[:80]
+        info["prompt"] = "[hidden]" if SECRET.search(info["prompt"]) else compact_prompt(info["prompt"])
         rows.append(info)
         if len(rows) >= a.limit:
             break
