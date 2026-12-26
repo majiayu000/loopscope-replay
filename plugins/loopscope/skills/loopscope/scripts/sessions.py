@@ -19,7 +19,7 @@ from pathlib import Path
 
 from extract import claude_finished, claude_sdk_entrypoint, codex_automated
 from privacy import SECRET, usable_cwd
-from prompts import as_object, claude_prompt, codex_prompt
+from prompts import as_object, claude_prompt, codex_prompt, codex_response_prompt
 
 RUNNING_S = 600
 
@@ -111,6 +111,10 @@ def codex(path):
         return bool(prompt)
 
     head = head_lines(path, stop=find_prompt)
+    if not prompt:
+        # Some exports retain the response message but omit its event mirror.
+        # Use only the bounded head already read, and prefer an explicit event.
+        prompt = next(filter(None, map(codex_response_prompt, head)), "")
     meta = next((x["payload"] for x in head if x.get("type") == "session_meta"
                  and isinstance(x.get("payload"), dict)), {})
     automated = codex_automated(meta)

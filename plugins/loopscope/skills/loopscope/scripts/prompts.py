@@ -13,6 +13,19 @@ def codex_text(content):
                    if isinstance(c, dict) and isinstance(c.get("text"), str))
 
 
+def injected_codex_context(text):
+    return text.lstrip().startswith(("<", "# AGENTS.md")) or "<INSTRUCTIONS>" in text[:500]
+
+
+def codex_response_prompt(row):
+    """Return user text from a response item when no prompt event was recorded."""
+    p = as_object(row.get("payload"))
+    if row.get("type") != "response_item" or p.get("type") != "message" or p.get("role") != "user":
+        return ""
+    text = codex_text(p.get("content"))
+    return text if text.strip() and not injected_codex_context(text) else ""
+
+
 def codex_prompt(x):
     """Return a request, not injected context, from either event envelope."""
     p = as_object(x.get("payload"))

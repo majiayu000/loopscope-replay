@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from edit_evidence import codex_edit, edit, preview, write_edit
 from privacy import SECRET, outside_repo, require_clean, usable_cwd
-from prompts import claude_prompt, codex_prompt, codex_text, text_of
+from prompts import claude_prompt, codex_prompt, codex_text, injected_codex_context, text_of
 from report_output import require_distinct_output, write_report
 from session_events import (claude_finished, claude_model_response, claude_response_id, claude_sdk_entrypoint,
                             claude_tool_id, codex_automated, turn_bounds)
@@ -242,7 +242,7 @@ def parse_codex(rows, r):
                     modern_turns.add(prompt_id)
         if t == "response_item" and pt == "message" and p.get("role") in ("developer", "user") and task is None:
             text = codex_text(p.get("content"))
-            injected = text.lstrip().startswith(("<", "# AGENTS.md")) or "<INSTRUCTIONS>" in text[:500]
+            injected = injected_codex_context(text)
             if p["role"] == "user" and not injected:
                 if text.strip():
                     task = r.clean(text, "task")
