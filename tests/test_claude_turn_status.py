@@ -18,7 +18,14 @@ class ClaudeTurnStatus(unittest.TestCase):
         old_final = answer(4, "old", "Earlier response completed", 6, stop_reason="end_turn")
         new_final = answer(5, "new", "Current response completed", 7, stop_reason="end_turn")
         prefix = [request(0, "First request"), old, request(2, "Second request")]
+        meta = {**request(6, "Client metadata"), "isMeta": True}
+        recap = {**request(7, "Conversation recap"), "isCompactSummary": True}
         cases = [
+            ("metadata after completion", [new_final, meta], True),
+            ("compaction summary after completion", [new_final, recap], True),
+            ("internal rows after an open response", [new, meta, recap], False),
+            ("real request before a summary", [new_final, request(6, "Third request"), recap], False),
+            ("unflagged user row after completion", [new_final, {**meta, "isMeta": False}], False),
             ("unanswered", [old_final], False),
             ("new response still open", [new, old_final], False),
             ("new response ends", [new, old_final, new_final], True),
