@@ -329,7 +329,7 @@ dialog canvas{width:100%;display:block;margin:16px 0;border-radius:12px}
       model_switch: ['换了模型', '缓存不能跨模型复用。'],
       prefix_changed: ['前面的内容变了', '只命中了开头一部分，之后的内容和上一次请求不再一致。']
     },
-    evidence: e => [`距上一步 ${e.gap_s} 秒`, `上一步命中 ${e.prev_hit_pct}%`, e.next_hit_pct == null ? '没有下一步' : `下一步命中 ${e.next_hit_pct}%${e.recovered_next ? '，已恢复' : ''}`, e.same_model ? '模型没变' : '模型变了'],
+    evidence: (e, hasNext) => [`距上一步 ${e.gap_s} 秒`, `上一步命中 ${e.prev_hit_pct}%`, !hasNext ? '没有下一步' : e.next_hit_pct == null ? '下一步缓存命中率未知' : `下一步命中 ${e.next_hit_pct}%${e.recovered_next ? '，已恢复' : ''}`, e.same_model ? '模型没变' : '模型变了'],
     other: t => ({wait: '▸ 等待上一条命令继续输出', stdin: '▸ 向运行中的进程输入', request_user_input_async: '▸ 向用户提问'}[t] || `▸ 调用 ${t}`)
   } : {
     sec: 's', min: 'min', hour: 'h', duration: 'start to finish', active: 'time spent working', activeTurns: n => `time spent working · ${n} turns`, calls: 'model calls', hit: 'input tokens from cache', est: 'at public prices',
@@ -348,7 +348,7 @@ dialog canvas{width:100%;display:block;margin:16px 0;border-radius:12px}
       model_switch: ['Model changed', 'Caches are not shared across models.'],
       prefix_changed: ['Earlier content changed', 'Only the beginning matched; later content differs from the previous request.']
     },
-    evidence: e => [`${e.gap_s}s after the previous call`, `previous call ${e.prev_hit_pct}% cached`, e.next_hit_pct == null ? 'no next call' : `next call ${e.next_hit_pct}% cached${e.recovered_next ? ', recovered' : ''}`, e.same_model ? 'same model' : 'model changed'],
+    evidence: (e, hasNext) => [`${e.gap_s}s after the previous call`, `previous call ${e.prev_hit_pct}% cached`, !hasNext ? 'no next call' : e.next_hit_pct == null ? 'next call: cache hit rate unavailable' : `next call ${e.next_hit_pct}% cached${e.recovered_next ? ', recovered' : ''}`, e.same_model ? 'same model' : 'model changed'],
     other: t => ({wait: '▸ waited for a running command', stdin: '▸ wrote to a running process', request_user_input_async: '▸ asked the user'}[t] || `▸ called ${t}`)
   };
   const d = run.derived, steps = run.steps;
@@ -726,7 +726,7 @@ dialog canvas{width:100%;display:block;margin:16px 0;border-radius:12px}
       const ev = el('div', {class: 'event'}, el('b', {text: `⚠ ${name}`}), el('div', {text: why}));
       if (e.reported_reason) ev.append(el('div', {text: T.reported(e.reported_reason)}));
       if (e.type !== 'cold_start') {
-        const items = T.evidence(e);
+        const items = T.evidence(e, cur < last);
         if (e.extra_cost_usd != null) items.push(T.extra(usd(e.extra_cost_usd)));
         ev.append(el('ul', {}, ...items.map(t => el('li', {text: t}))));
       }
