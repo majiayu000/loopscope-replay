@@ -144,7 +144,7 @@ def phase_facts(run, a, b, classify=None):
 # Exclude chained commands whose final exit code may mask the test result.
 TEST_CMD = re.compile(
     r"^\s*(?:cd\s+[^;&|\n]+?\s*&&\s*)?(?:[A-Za-z_]\w*=\S+\s+)*(?:[\w./-]+/)?"
-    r"(?P<runner>cargo (?:test|nextest (?:run|r))|pytest|python3? -m (?:pytest|unittest)|go test|"
+    r"(?P<runner>cargo (?:test|nextest (?:run|r))|pytest|python(?:3(?:\.[0-9]+)?)? -m (?:pytest|unittest)|go test|"
     r"(?:npm|pnpm|yarn|bun)(?: run)? test|vitest|jest|playwright test|make test|mvn test|gradle test|rspec|phpunit)"
     r"(?=\s|$)[^;&|\n]*\s*$"
 )
