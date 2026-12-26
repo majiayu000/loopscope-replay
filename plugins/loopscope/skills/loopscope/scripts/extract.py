@@ -23,6 +23,8 @@ from edit_evidence import codex_edit, edit, preview, write_edit
 from privacy import SECRET, outside_repo, require_clean, usable_cwd
 from prompts import claude_prompt, codex_prompt, codex_text, text_of
 from report_output import require_distinct_output, write_report
+from session_events import (claude_finished, claude_model_response, claude_response_id, claude_sdk_entrypoint,
+                            claude_tool_id, codex_automated, turn_bounds)
 
 # USD per 1M tokens at public list prices, dated snapshot.
 # fresh = uncached input, cached = cache read, write_5m / write_1h = cache writes
@@ -142,12 +144,6 @@ def new_call(tool):
 
 
 # ---------------------------------------------------------------- Codex
-def codex_automated(meta):
-    """Use the same unattended-run classification in the picker and the export."""
-    return (meta.get("originator") == "codex_exec" or meta.get("source") == "exec"
-            or isinstance(meta.get("source"), dict))
-
-
 def command_seconds(duration):
     """A missing Codex timing is unknown, while a recorded zero is measurable."""
     if not isinstance(duration, dict) or not ("secs" in duration or "nanos" in duration):
@@ -387,47 +383,6 @@ def parse_codex(rows, r):
 
 
 # ---------------------------------------------------------------- Claude Code
-def claude_sdk_entrypoint(rows):
-    """An SDK entrypoint can be recorded independently of the working directory."""
-    for row in rows:
-        entrypoint = row.get("entrypoint")
-        if entrypoint in ("sdk-cli", "sdk-py", "sdk-ts"):
-            return entrypoint
-    return None
-
-
-def claude_response_id(row):
-    value = row["message"].get("id") or row.get("requestId") or row.get("uuid")
-    # Only scalar IDs can be used as keys in the response index.
-    return value if value and not isinstance(value, (dict, list)) else None
-
-
-def claude_finished(rows, is_current=None):
-    """An older response's delayed fragments cannot close or reopen a newer request."""
-    if is_current is None:
-        # The picker has only its bounded tail, not the extractor's step index.
-        owners, turn = {}, 0
-        for row in rows:
-            if row.get("type") == "user" and claude_prompt(row):
-                turn += 1
-            elif row.get("type") == "assistant" and isinstance(row.get("message"), dict):
-                if sid := claude_response_id(row):
-                    owners.setdefault(sid, turn)
-
-        def is_current(sid):
-            return owners.get(sid, turn) == turn
-
-    for row in reversed(rows):
-        message = row.get("message")
-        if not isinstance(message, dict):
-            continue
-        if row.get("type") == "user":
-            return False
-        if row.get("type") == "assistant" and is_current(claude_response_id(row)):
-            return message.get("stop_reason") == "end_turn"
-    return False
-
-
 def claude_tool(r, block, result, structured):
     """Turn one tool_use block and its result into a call entry."""
     name, inp = block.get("name"), block.get("input") or {}
@@ -475,21 +430,6 @@ def claude_tool(r, block, result, structured):
     return call
 
 
-def turn_bounds(steps):
-    """First and last observed step per turn, in numeric turn order."""
-    bounds = {}
-    for step in steps:
-        turn = step["turn"]
-        first = bounds[turn][0] if turn in bounds else step
-        bounds[turn] = (first, step)
-    return sorted(bounds.items())
-
-
-def claude_tool_id(value):
-    """Return an opaque tool identifier only when it can link a result to a call."""
-    return value if isinstance(value, str) and value.strip() else None
-
-
 def parse_claude(rows, r):
     rows = [x for x in rows if isinstance(x, dict)]
     first = next((x for x in rows if x.get("cwd")), {})
@@ -526,10 +466,8 @@ def parse_claude(rows, r):
                 prompts.append(r.clean(preview(text, 12, 2), "user message"))
                 if task is None:
                     task = r.clean(text, "task")
-        elif t == "assistant" and isinstance(x.get("message"), dict):
+        elif claude_model_response(x):
             m = x["message"]
-            if x.get("isApiErrorMessage") or m.get("model") == "<synthetic>":
-                continue
             seen_assistant = True
             sid = claude_response_id(x)
             u = m.get("usage") or {}
