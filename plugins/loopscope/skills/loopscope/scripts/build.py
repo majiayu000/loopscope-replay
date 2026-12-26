@@ -194,7 +194,7 @@ GO_VALUE_OPTIONS = {
 
 
 def go_information_only(args):
-    compile_only = False
+    disabled_execution = set()
     list_pattern = ""
     test_args = False
     tokens = iter(args)
@@ -213,14 +213,17 @@ def go_information_only(args):
             return True
         if test_args and not name.startswith("test."):
             continue
-        if name == "c" and not test_args:
-            # Go boolean flags may be explicitly disabled or repeated.
-            compile_only = not equals or value in {"1", "t", "T", "true", "TRUE", "True"}
+        if name in {"c", "n"} and not test_args:
+            # Compile-only and dry-run are independent boolean flags.
+            if not equals or value in {"1", "t", "T", "true", "TRUE", "True"}:
+                disabled_execution.add(name)
+            else:
+                disabled_execution.discard(name)
         elif name in {"list", "test.list"}:
             list_pattern = value if equals else next(tokens, "")
         elif not equals and name.removeprefix("test.") in GO_VALUE_OPTIONS:
             next(tokens, None)
-    return compile_only or bool(list_pattern)
+    return bool(disabled_execution or list_pattern)
 
 
 def before_shell_comment(args):
@@ -376,7 +379,7 @@ def runs_tests(command):
             "--help=true", "--usage=true", "--version=true", "--versions=true",
         }:
             return False
-    if runner == "go test" and ("-c" in args or "list" in args or "-h" in args):
+    if runner == "go test" and ("-c" in args or "-n" in args or "list" in args or "-h" in args):
         try:
             if go_information_only(shlex.split(args)):
                 return False
