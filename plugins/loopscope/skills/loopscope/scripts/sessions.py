@@ -37,7 +37,7 @@ def head_lines(path, n=400, limit=3_000_000, stop=None):
             remaining -= len(line)
             try:
                 record = json.loads(line)
-            except ValueError:
+            except (ValueError, RecursionError):
                 continue
             if not isinstance(record, dict):
                 continue
@@ -59,7 +59,7 @@ def tail_lines(path, limit=120_000):
     for line in chunk.split(b"\n")[1 if partial else 0:]:
         try:
             record = json.loads(line)
-        except ValueError:
+        except (ValueError, RecursionError):
             continue
         if isinstance(record, dict):
             out.append(record)
@@ -76,7 +76,7 @@ def count_usage_records(path):
                 continue
             try:
                 record = json.loads(line)
-            except ValueError:
+            except (ValueError, RecursionError):
                 continue
             if isinstance(record, dict) and record.get("type") == "token_usage_record":
                 n += 1
