@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from edit_evidence import codex_edit, edit, preview, write_edit
 from privacy import SECRET, outside_repo, require_clean, usable_cwd
-from prompts import claude_prompt, codex_prompt, codex_text, injected_codex_context, text_of
+from prompts import as_object, claude_prompt, codex_prompt, codex_text, injected_codex_context, text_of
 from report_output import require_distinct_output, write_report
 from session_events import (claude_finished, claude_model_response, claude_response_id, claude_sdk_entrypoint,
                             claude_tool_id, codex_automated, turn_bounds)
@@ -458,7 +458,7 @@ def parse_claude(rows, r):
         t = x.get("type")
         version = version or x.get("version")
         if t == "attachment" and not seen_assistant:
-            a = x.get("attachment") or {}
+            a = as_object(x.get("attachment"))
             context.append({"label": f"attachment.{a.get('type', 'unknown')}", "chars": len(json.dumps(a, ensure_ascii=False))})
         elif t == "system" and x.get("subtype") == "compact_boundary":
             events.append({"type": "compaction", "t": ts(x["timestamp"]), "after_step": len(steps)})
