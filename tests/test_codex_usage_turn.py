@@ -54,3 +54,50 @@ class CodexUsageTurn(unittest.TestCase):
         self.assertEqual([s["turn"] for s in report["steps"]], [1, 1, 1, 1, 2])
         self.assertEqual(report["steps"][-2]["model"], "gpt-5.6-sol")
         self.assertIsNone(report["derived"]["turns"][-1]["prompt"])
+
+    def test_model_context_inherits_turn_without_changing_price_or_cache_evidence(self):
+        def switched_rows(model):
+            rows = self.rows()
+            for row in rows:
+                payload = row["payload"]
+                if payload.get("turn_id") == "t2":
+                    if row["type"] == "turn_context":
+                        payload["model"] = model
+                    elif row["type"] == "token_usage_record":
+                        payload["usage"]["cached_input_tokens"] = 0
+            return rows
+
+        for model in ("gpt-6-luna", "unpriced-fixture-model"):
+            expected = self.export(switched_rows(model))
+            step = expected["steps"][-1]
+            self.assertEqual(step["model"], model)
+            self.assertEqual(step["cache_event"]["type"], "model_switch")
+            self.assertEqual(step["cost_usd"] is None, model == "unpriced-fixture-model")
+            for null in (False, True):
+                rows = switched_rows(model)
+                ctx = next(r for r in rows if r["type"] == "turn_context" and r["payload"]["turn_id"] == "t2")
+                if null:
+                    ctx["payload"]["turn_id"] = None
+                else:
+                    del ctx["payload"]["turn_id"]
+                with self.subTest(model=model, null=null):
+                    self.assertEqual(self.export(rows), expected)
+
+    def test_metadata_without_model_preserves_recorded_model(self):
+        rows = self.rows()
+        expected = self.export(rows)
+        context = next(i for i, r in enumerate(rows)
+                       if r["type"] == "turn_context" and r["payload"]["turn_id"] == "t2")
+        for payload in ({}, {"turn_id": "t2", "model": None}):
+            with self.subTest(payload=payload):
+                followup = {**rows[context], "payload": payload}
+                self.assertEqual(self.export(rows[:context + 1] + [followup] + rows[context + 1:]), expected)
+
+    def test_context_after_terminal_does_not_overwrite_closed_turn_model(self):
+        rows = self.rows()
+        usage = next(r for r in rows if r["type"] == "token_usage_record" and r["payload"]["turn_id"] == "t2")
+        rows.extend([{"type": "turn_context", "timestamp": usage["timestamp"],
+                      "payload": {"model": "unpriced-fixture-model"}}, usage,
+                     {**usage, "payload": {"usage": usage["payload"]["usage"]}}])
+        report = self.export(rows)
+        self.assertEqual([s["model"] for s in report["steps"][-2:]], ["gpt-6-luna", "unpriced-fixture-model"])
