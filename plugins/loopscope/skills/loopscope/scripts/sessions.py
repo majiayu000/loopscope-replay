@@ -140,13 +140,24 @@ def codex(path):
             turn_id = identity
         return bool(prompt) and (cwd is not None or not isinstance(turn_id, str) or not turn_id.strip())
 
-    head = head_lines(path, stop=opening_metadata)
+    meta, opening_done = None, False
+
+    def enough_metadata(record):
+        nonlocal meta, opening_done
+        if meta is None and record.get("type") == "session_meta" and isinstance(record.get("payload"), dict):
+            meta = record["payload"]
+        # The request and its directory can precede the run origin. Freeze
+        # them at their normal boundary while the bounded head finds it.
+        if not opening_done:
+            opening_done = opening_metadata(record)
+        return opening_done and meta is not None
+
+    head = head_lines(path, stop=enough_metadata)
     if not prompt:
         # Some exports retain the response message but omit its event mirror.
         # Use only the bounded head already read, and prefer an explicit event.
         prompt = next(filter(None, map(codex_response_prompt, head)), "")
-    meta = next((x["payload"] for x in head if x.get("type") == "session_meta"
-                 and isinstance(x.get("payload"), dict)), {})
+    meta = meta or {}
     automated = codex_automated(meta)
     tail = tail_lines(path)
     terminal = codex_tail_terminal(tail)
