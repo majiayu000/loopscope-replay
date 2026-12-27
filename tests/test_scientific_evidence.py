@@ -54,3 +54,33 @@ class ScientificEvidence(unittest.TestCase):
     def test_code_and_identifier_exemptions_still_apply(self):
         result = self.check("See `2e6`, Model2E6 and v1.2.3.")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_equivalent_notations_require_the_same_evidence(self):
+        for fixed, scientific, measured, expected in (
+            ("0.000000001", "1e-9", 0, 1),
+            ("+0.0000000004", "+4e-10", -4e-10, 1),
+            ("-0.0000000004", "-4e-10", 4e-10, 1),
+            ("0.000000001", "1e-9", 1e-9, 0),
+            ("0.000000001", "1e-9", 7e-10, 0),
+            ("0.000000001", "1e-9", 4e-10, 1),
+            # A decimal midpoint can lie slightly outside the binary half-unit.
+            ("902.345679", "9.02345679e2", 902.3456785, 0),
+            ("902.345679", "9.02345679e2", 902.3456784, 1),
+        ):
+            for token in (fixed, scientific):
+                with self.subTest(token=token, measured=measured):
+                    result = self.check(f"Change: {token}.", measured=measured)
+                    self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+                    if expected:
+                        self.assertIn(f"footer: {token!r} not found", result.stdout)
+
+    def test_underflowing_fixed_and_scientific_text_cannot_act_as_zero(self):
+        for token in ("0." + "0" * 399 + "1", "1e-400"):
+            with self.subTest(token=token):
+                result = self.check(f"Change: {token}.", measured=0)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn(f"footer: {token!r} not found", result.stdout)
+            with self.subTest(log=token):
+                result = self.check("Change: 0.0.", log=f"Measured {token}.")
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("footer: '0.0' not found", result.stdout)

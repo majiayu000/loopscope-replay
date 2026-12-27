@@ -40,20 +40,14 @@ def evidence_numbers(text):
 def evidence_number(match):
     """Return the scaled value and the precision of its last written digit."""
     sign, magnitude, exponent = match.groups()
-    magnitude = magnitude.replace(",", "")
-    if exponent is None:
-        value = float(magnitude)
-        decimals = len(magnitude.partition(".")[2])
-    else:
-        try:
-            number = Decimal(magnitude + exponent.replace("−", "-"))
-        except InvalidOperation:
-            return math.nan, 0
-        value = float(number)
-        if value == 0 and number:
-            return math.nan, 0  # An unrepresentable measurement is not evidence of zero.
-        decimals = -number.as_tuple().exponent
-    return (-value if sign in ("-", "−") else value), decimals
+    try:
+        number = Decimal(magnitude.replace(",", "") + (exponent or "").replace("−", "-"))
+    except InvalidOperation:
+        return math.nan, 0
+    value = float(number)
+    if value == 0 and number:
+        return math.nan, 0  # An unrepresentable measurement is not evidence of zero.
+    return (-value if sign in ("-", "−") else value), -number.as_tuple().exponent
 
 
 def mask_inline_code(text):
@@ -116,13 +110,15 @@ def texts(article, notes):
         yield f"labels.{label}", text
 
 
-def supported(x, decimals, allowed, scientific=False):
+def supported(x, decimals, allowed):
     """Check the closest values in the sorted, expanded evidence index."""
     if not math.isfinite(x):
         return False
-    # Preserve plain-decimal rounding; a fixed epsilon would let zero support tiny exponents.
     half_unit = 0.5 * 10.0 ** min(-decimals, 308)
-    tol = half_unit + (min(1e-9, half_unit * 1e-9) if scientific else 1e-9)
+    # Allow binary roundoff at a decimal midpoint, without adding a fixed
+    # error floor or widening a displayed unit smaller than the float spacing.
+    spacing = math.ulp(x)
+    tol = half_unit + (min(1e-9, spacing) if spacing < half_unit else 0)
     pos = bisect_left(allowed, x)
     return any(abs(allowed[i] - x) <= tol
                for i in (pos - 1, pos) if 0 <= i < len(allowed))
@@ -168,8 +164,8 @@ def main():
     # The evidence set is now fixed. Repeated displayed quantities often recur
     # in summaries and step notes; cache by value and shown precision.
     @lru_cache(maxsize=1024)
-    def has_evidence(value, decimals, scientific):
-        return supported(value, decimals, allowed, scientific)
+    def has_evidence(value, decimals):
+        return supported(value, decimals, allowed)
 
     for where, text in texts(article, notes):
         # The player tooltip is plain text: backticks are visible there.
@@ -180,7 +176,7 @@ def main():
             x, decimals = evidence_number(m)
             if decimals <= 0 and abs(x) <= 20:
                 continue
-            if not has_evidence(x, decimals, m.group(3) is not None):
+            if not has_evidence(x, decimals):
                 start = max(0, m.start() - 20)
                 problems.append(f"{where}: {m.group(0)!r} not found in run.json (…{text[start:m.end() + 20]}…)")
     steps = {str(s["step"]) for s in run["steps"]}
