@@ -319,7 +319,7 @@ dialog canvas{width:100%;display:block;margin:16px 0;border-radius:12px}
     hidden: n => `输出 ${n} 字符，读取的是仓库以外的个人文件，已隐藏`, failed: '失败', commands: n => `${n} 条命令`,
     part: '部分', tokens: 'token', tokShare: '占 token', cost: '估算金额', costShare: '占金额', prev: '上一步', next: '下一步',
     chart: '每次模型调用的输入 token，分为缓存与新输入', steps: '步骤', exit: c => `退出码 ${c}`,
-    kinds: {read: '读取', search: '搜索', list_files: '列目录', unknown: '命令'}, edit: '修改文件', context: '开工前注入的上下文',
+    kinds: {read: '读取', search: '搜索', list_files: '列目录', unknown: '命令'}, edit: '修改文件', noDiff: '未记录差异', context: '开工前注入的上下文',
     turn: n => `第 ${n} 轮`, running: t => `这次会话还在进行中。本页是截至 ${t} 的快照，之后发生的事不在这里。`, unfinished: t => `这次会话没有正常结束（最后记录于 ${t}），可能被中断或仍在等待。`, you: n => `你说（第 ${n} 轮开始）`, phase: (k, t) => `阶段 ${k} · ${t}`, reported: r => `日志记录的原因：${r}`, extra: v => `比正常多花约 ${v}`,
     ev: {
       cold_start: ['冷启动', '会话的第一次调用，这段对话还没有缓存，只有各会话共用的开头可能命中。'],
@@ -338,7 +338,7 @@ dialog canvas{width:100%;display:block;margin:16px 0;border-radius:12px}
     hidden: n => `${n} characters from a personal file outside the repo, hidden`, failed: 'failed', commands: n => `${n} command(s)`,
     part: 'Part', tokens: 'Tokens', tokShare: 'Token share', cost: 'Est. cost', costShare: 'Cost share', prev: 'Previous', next: 'Next',
     chart: 'Input tokens per model call, split into cached and fresh', steps: 'Steps', exit: c => `exit ${c}`,
-    kinds: {read: 'read', search: 'search', list_files: 'list', unknown: 'run'}, edit: 'edit', context: 'Injected context',
+    kinds: {read: 'read', search: 'search', list_files: 'list', unknown: 'run'}, edit: 'edit', noDiff: 'Diff unavailable', context: 'Injected context',
     turn: n => `turn ${n}`, running: t => `This session is still running. This page is a snapshot as of ${t}.`, unfinished: t => `This session did not finish normally (last activity ${t}); it may have been interrupted.`, you: n => `you said (start of turn ${n})`, phase: (k, t) => `Stage ${k} · ${t}`, reported: r => `reason logged by the agent: ${r}`, extra: v => `about ${v} more than usual`,
     ev: {
       cold_start: ['Cold start', 'First call of the session: nothing of this conversation is cached yet; only the prefix shared by all sessions may hit.'],
@@ -711,7 +711,7 @@ dialog canvas{width:100%;display:block;margin:16px 0;border-radius:12px}
           class:line.startsWith('+')?'plus':line.startsWith('-')?'minus':'',text:line}));
         box.append(el('div',{class:'call'},el('div',{class:'call-h'},
           el('span',{class:'k',text:T.edit}),el('span',{text:e.path}),
-          el('span',{class:'st',text:'+'+e.added+' −'+e.removed})),diff));
+          el('span',{class:'st',text:e.added == null || e.removed == null ? T.noDiff : '+'+e.added+' −'+e.removed})),diff));
       }
     }
     for (const m of s.messages) box.append(el('div', {class:'say'}, el('small',{text:T.says}),m));
