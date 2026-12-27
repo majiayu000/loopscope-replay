@@ -1,5 +1,6 @@
 """Only identifiable Claude response fragments can share usage counters."""
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -50,6 +51,38 @@ class ClaudeResponseIdentity(unittest.TestCase):
         self.assertEqual(run["derived"]["tokens"]["output"], 65)
         self.assertEqual([(turn["first_step"], turn["last_step"]) for turn in run["derived"]["turns"]],
                          [(1, 4), (5, 5)])
+
+    def test_unusable_ids_do_not_mask_valid_fallbacks_or_close_a_new_request(self):
+        def request(second):
+            return {"type": "user", "timestamp": f"2026-01-01T00:00:{second:02}Z",
+                    "message": {"content": f"Request {second}"}}
+
+        def response(second, identity, fallback, count, stop=None):
+            return {"type": "assistant", "timestamp": f"2026-01-01T00:00:{second:02}Z",
+                    "message": {"id": identity, "model": "fixture", "stop_reason": stop,
+                                "usage": {"output_tokens": count}}, **fallback}
+
+        for identity, fields in (("   ", lambda key: {"requestId": key}),
+                                 ({"invalid": True}, lambda key: {"requestId": key}),
+                                 (None, lambda key: {"requestId": ["invalid"], "uuid": key})):
+            with self.subTest(identity=identity), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp) / "profile"
+                source = root / "projects/demo/sample.jsonl"
+                source.parent.mkdir(parents=True)
+                rows = [request(0), response(1, identity, fields("old"), 3), request(2),
+                        response(3, identity, fields("new"), 5),
+                        response(4, identity, fields("old"), 7, "end_turn")]
+                source.write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
+                output = Path(temp) / "run.json"
+                subprocess.run([sys.executable, SCRIPTS / "extract.py", source, "--home", temp,
+                                "--no-git-identity", "-o", output], check=True, capture_output=True)
+                report = json.loads(output.read_text(encoding="utf-8"))
+                listing = subprocess.check_output(
+                    [sys.executable, SCRIPTS / "sessions.py", "--agent", "claude", "--json"],
+                    env={**os.environ, "HOME": temp, "CLAUDE_CONFIG_DIR": str(root)})
+                self.assertEqual([(s["turn"], s["output"]) for s in report["steps"]], [(1, 7), (2, 5)])
+                self.assertEqual(report["status"], "unfinished")
+                self.assertFalse(json.loads(listing)[0]["finished"])
 
     def test_null_assistant_text_does_not_discard_other_blocks(self):
         rows = [

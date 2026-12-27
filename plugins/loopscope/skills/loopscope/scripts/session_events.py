@@ -18,9 +18,13 @@ def claude_sdk_entrypoint(rows):
 
 
 def claude_response_id(row):
-    value = row["message"].get("id") or row.get("requestId") or row.get("uuid")
-    # Only scalar IDs can be used as keys in the response index.
-    return value if value and not isinstance(value, (dict, list)) else None
+    for value in (row["message"].get("id"), row.get("requestId"), row.get("uuid")):
+        # A malformed higher-priority ID must not hide a usable fallback.
+        if isinstance(value, str) and not value.strip():
+            continue
+        if value and not isinstance(value, (dict, list)):
+            return value
+    return None
 
 
 def claude_model_response(row):
