@@ -230,4 +230,6 @@ def main():
 
 
 if __name__ == "__main__":
+    # Warnings and evidence errors include excerpts from the UTF-8 article.
+    sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
     main()
