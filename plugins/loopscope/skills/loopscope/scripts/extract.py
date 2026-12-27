@@ -206,7 +206,7 @@ def parse_codex(rows, r):
     task, steps, events = None, [], []
     turn_model, turn_numbers, prompts, saw_items = {}, {}, [], False
     pending, open_call = new_step(), None
-    awaiting_output = {}
+    awaiting_output, calls_by_id = {}, {}
     current_window, turn_windows = None, {}
     current_turn_id = None
     identified_turns = False
@@ -304,6 +304,8 @@ def parse_codex(rows, r):
             open_call = new_call(p.get("name"))
             call_id = p.get("call_id")
             awaiting_output[call_id if isinstance(call_id, str) else object()] = open_call
+            if isinstance(call_id, str) and call_id.strip():
+                calls_by_id[call_id] = open_call
             # exec scripts may call tools other than exec_command; keep their names.
             for name, call_args in re.findall(r"tools\.(\w+)\((\{.*?\})\)", p.get("input") or "", re.S):
                 if name == "write_stdin":
@@ -319,10 +321,18 @@ def parse_codex(rows, r):
         elif t == "event_msg" and pt == "item_completed" and open_call is not None:
             item = p.get("item") or {}
             kind = item.get("type")
+            # Direct command and patch completions carry the invocation ID, even
+            # after its response output was consumed. Nested wrapper events and
+            # older logs may lack a matching ID; keep their enclosing call.
+            owner = open_call
+            if kind in ("CommandExecution", "FileChange"):
+                item_id = item.get("id")
+                if isinstance(item_id, str):
+                    owner = calls_by_id.get(item_id, open_call)
             if kind == "CommandExecution":
                 cmd = " && ".join(c.get("cmd", "") for c in item.get("parsed_cmd", [])) or " ".join(item.get("command", []))
                 size, output = codex_command_output(item, r, cmd)
-                open_call["commands"].append({
+                owner["commands"].append({
                     "cmd": r.clean(cmd, "command"),
                     "types": sorted({c.get("type", "unknown") for c in item.get("parsed_cmd", [])}),
                     "exit_code": item.get("exit_code"),
@@ -335,10 +345,10 @@ def parse_codex(rows, r):
                 status = item.get("status")
                 if status is not None and status != "completed":
                     outcome = status if status in ("declined", "failed") else "unconfirmed"
-                    open_call["other"].append({"type": f"FileChange ({outcome})"})
+                    owner["other"].append({"type": f"FileChange ({outcome})"})
                     continue
                 for path, change in (item.get("changes") or {}).items():
-                    open_call["edits"].append(codex_edit(r, path, change))
+                    owner["edits"].append(codex_edit(r, path, change))
             elif kind in ("McpToolCall", "SubAgentActivity", "ImageView", "Extension"):
                 # Named tool calls were already recorded from the script; keep only unnamed ones.
                 if not any(o["type"] not in ("wait", "stdin") for o in open_call["other"]):
