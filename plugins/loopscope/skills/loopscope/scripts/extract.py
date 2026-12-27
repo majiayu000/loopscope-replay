@@ -520,7 +520,7 @@ def parse_claude(rows, r):
                 # Reserve that turn before the first recorded user request.
                 turn = max(turn, 1)
                 step = {"step": None, "t_abs": response_stamp, "turn": turn, "model": m.get("model"),
-                        "input": 0, "cached": 0, "write_5m": 0, "write_1h": 0, "output": 0, "reasoning": 0,
+                        "input": 0, "cached": 0, "write_5m": None, "write_1h": None, "output": 0, "reasoning": 0,
                         "cache_reason": None, **new_step()}
                 if sid:
                     by_id[sid] = step
@@ -540,11 +540,10 @@ def parse_claude(rows, r):
             step["_writes"] = max(step.get("_writes", 0), u.get("cache_creation_input_tokens") or 0)
             step["fresh_in"] = max(step.get("fresh_in", 0), 0 if input_tokens is None else input_tokens)
             step["cached"] = max(step["cached"], u.get("cache_read_input_tokens") or 0)
-            w5m = cc.get("ephemeral_5m_input_tokens")
-            if w5m is not None:  # an explicit zero is a measurement, not a gap to fill in
-                step["_measured_5m"] = True
-                step["write_5m"] = max(step["write_5m"], w5m)
-            step["write_1h"] = max(step["write_1h"], cc.get("ephemeral_1h_input_tokens") or 0)
+            for key, field in (("ephemeral_5m_input_tokens", "write_5m"), ("ephemeral_1h_input_tokens", "write_1h")):
+                count = cc.get(key)
+                if count is not None:  # an explicit zero is a measurement
+                    step[field] = max(step[field] or 0, count)
             step["output"] = max(step["output"], 0 if output_tokens is None else output_tokens)
             step["reasoning"] = max(step["reasoning"], (u.get("output_tokens_details") or {}).get("thinking_tokens") or 0)
             reason = ((m.get("diagnostics") or {}).get("cache_miss_reason") or {}).get("type")
@@ -562,11 +561,13 @@ def parse_claude(rows, r):
                     result, detail = results.get(claude_tool_id(block.get("id")), (None, None))
                     step["calls"].append(claude_tool(r, block, result, detail))
     for s in steps:
-        # A fragment may report only the aggregate. Infer the short-lived
-        # remainder once, after collecting any hourly writes for this response.
-        inferred = s.pop("_writes") - s["write_1h"]
-        if not s.pop("_measured_5m", False):
-            s["write_5m"] = max(0, inferred)
+        # Resolve a missing lifetime from the aggregate after all fragments.
+        # Aggregate-only legacy reports retain the default five-minute lifetime.
+        aggregate = s.pop("_writes")
+        if s["write_1h"] is None:
+            s["write_1h"] = max(0, aggregate - s["write_5m"]) if s["write_5m"] is not None else 0
+        if s["write_5m"] is None:
+            s["write_5m"] = max(0, aggregate - s["write_1h"])
         s["input"] = s.pop("fresh_in") + s["cached"] + s["write_5m"] + s["write_1h"]
     intervals = []
     for n, (first_step, last_step) in turn_bounds(steps):
