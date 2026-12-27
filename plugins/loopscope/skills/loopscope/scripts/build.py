@@ -573,8 +573,21 @@ def flow(art, run, zh, classify=None):
     return '<div class="flow">' + "".join(cards) + '</div>'
 
 
+def uncertain_items(art):
+    """Read complete notes; never iterate a scalar as individual bullets."""
+    items = art.get("uncertain")
+    if items is None:
+        return []
+    if not isinstance(items, list):
+        raise SystemExit("uncertain: expected a list of notes")
+    for i, note in enumerate(items):
+        if not isinstance(note, str):
+            raise SystemExit(f"uncertain[{i}]: expected text")
+    return items
+
+
 def uncertain(art, zh):
-    items = art.get("uncertain") or []
+    items = uncertain_items(art)
     if not items:
         return ""
     head = "仍不确定" if zh else "Still uncertain"
