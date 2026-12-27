@@ -206,7 +206,20 @@ def parse_codex(rows, r):
     task, steps, events = None, [], []
     turn_model, turn_numbers, prompts, saw_items = {}, {}, [], False
     usage_snapshot = False
-    pending, open_call = new_step(), None
+    # Usage records define steps. Buffer response activity by its recorded turn;
+    # a delayed measurement must not collect another request's reply or tools.
+    pending, last_steps, open_calls = {}, {}, {}
+
+    def activity(turn_id):
+        if turn_id not in pending:
+            pending[turn_id] = new_step()
+        return pending[turn_id]
+
+    def append_tail(target, buffered):
+        target["messages"].extend(buffered["messages"])
+        target["calls"].extend(buffered["calls"])
+        target["reasoning_blocks"] += buffered["reasoning_blocks"]
+
     awaiting_output, calls_by_id = {}, {}
     current_window, turn_windows = None, {}
     current_turn_id = None
@@ -217,6 +230,9 @@ def parse_codex(rows, r):
         p = x.get("payload") or {}
         t, pt = x["type"], p.get("type")
         if t == "event_msg" and pt == "task_started":
+            if not identified_turns and p.get("turn_id") is not None and steps and None in pending:
+                # A new identified request ends the legacy positional segment.
+                append_tail(steps[-1], pending.pop(None))
             pending_prompt_index = None
             current_turn_id = p.get("turn_id")
             identified_turns |= current_turn_id is not None
@@ -225,6 +241,11 @@ def parse_codex(rows, r):
                 turn_windows[p["turn_id"]] = current_window
         if t == "turn_context":
             if p.get("turn_id") is not None:
+                # An opening context row can identify preceding anonymous items.
+                if not identified_turns and None in pending and p["turn_id"] not in pending:
+                    pending[p["turn_id"]] = pending.pop(None)
+                    if None in open_calls:
+                        open_calls[p["turn_id"]] = open_calls.pop(None)
                 current_turn_id = p["turn_id"]
                 identified_turns = True
                 if pending_prompt_index is not None:
@@ -283,9 +304,9 @@ def parse_codex(rows, r):
                              f"{p['role']} message")
                 context.append({"label": label, "chars": len(text)})
         elif t == "response_item" and pt == "reasoning":
-            pending["reasoning_blocks"] += 1
+            activity(row_turn_id)["reasoning_blocks"] += 1
         elif t == "response_item" and pt == "message" and p.get("role") == "assistant":
-            pending["messages"].append(r.clean(codex_text(p.get("content")), "assistant message"))
+            activity(row_turn_id)["messages"].append(r.clean(codex_text(p.get("content")), "assistant message"))
         elif t == "response_item" and pt in ("custom_tool_call_output", "function_call_output"):
             # Parallel calls can finish in either order. Older outputs without an
             # ID are only attributable when one invocation is outstanding.
@@ -302,7 +323,7 @@ def parse_codex(rows, r):
             if cut:
                 call["truncated_from_tokens"] = int(cut.group(1))
         elif t == "response_item" and pt in ("custom_tool_call", "function_call"):
-            open_call = new_call(p.get("name"))
+            open_calls[row_turn_id] = open_call = new_call(p.get("name"))
             call_id = p.get("call_id")
             awaiting_output[call_id if isinstance(call_id, str) else object()] = open_call
             if isinstance(call_id, str) and call_id.strip():
@@ -316,20 +337,22 @@ def parse_codex(rows, r):
                     open_call["other"].append({"type": name})
             if pt == "function_call" and p.get("name") not in ("exec", "exec_command"):
                 open_call["other"].append({"type": p.get("name")})
-            pending["calls"].append(open_call)
+            activity(row_turn_id)["calls"].append(open_call)
         elif t == "event_msg" and pt == "item_completed" and (p.get("item") or {}).get("type") == "ContextCompaction":
             events.append({"type": "compaction", "t": round(ts(x["timestamp"]) - t0, 1), "after_step": len(steps)})
-        elif t == "event_msg" and pt == "item_completed" and open_call is not None:
+        elif t == "event_msg" and pt == "item_completed":
             item = p.get("item") or {}
             kind = item.get("type")
             # Direct command and patch completions carry the invocation ID, even
             # after its response output was consumed. Nested wrapper events and
             # older logs may lack a matching ID; keep their enclosing call.
-            owner = open_call
+            owner = open_calls.get(row_turn_id)
             if kind in ("CommandExecution", "FileChange"):
                 item_id = item.get("id")
                 if isinstance(item_id, str):
-                    owner = calls_by_id.get(item_id, open_call)
+                    owner = calls_by_id.get(item_id, owner)
+            if owner is None:
+                continue
             if kind == "CommandExecution":
                 cmd = " && ".join(c.get("cmd", "") for c in item.get("parsed_cmd", [])) or " ".join(item.get("command", []))
                 size, output = codex_command_output(item, r, cmd)
@@ -352,8 +375,8 @@ def parse_codex(rows, r):
                     owner["edits"].append(codex_edit(r, path, change))
             elif kind in ("McpToolCall", "SubAgentActivity", "ImageView", "Extension"):
                 # Named tool calls were already recorded from the script; keep only unnamed ones.
-                if not any(o["type"] not in ("wait", "stdin") for o in open_call["other"]):
-                    open_call["other"].append({"type": kind})
+                if not any(o["type"] not in ("wait", "stdin") for o in owner["other"]):
+                    owner["other"].append({"type": kind})
         elif t == "event_msg" and pt == "token_count" and not steps and not usage_snapshot:
             usage_snapshot = codex_usage_snapshot(x)
         elif t == "token_usage_record":
@@ -368,19 +391,31 @@ def parse_codex(rows, r):
                 if turn_id is not None:
                     prompt_indices.setdefault(turn_id, pending_prompt_index)
                 pending_prompt_index = None
+            # Older exports can identify the turn only on the usage record.
+            # Keep their positional fallback when there is no identified lifecycle.
+            owner = turn_id if turn_id in pending or identified_turns else None
+            buffered = pending.pop(owner, None)
             steps.append({"step": None, "t_abs": ts(x["timestamp"]), "turn": turn_number,
                           "model": turn_model.get(turn_id, model),
                           "_context_window": turn_windows.get(turn_id, current_window),
                           "input": u["input_tokens"], "cached": u["cached_input_tokens"],
                           "write_5m": 0, "write_1h": 0, "output": u["output_tokens"],
-                          "reasoning": u["reasoning_output_tokens"], "cache_reason": None, **pending})
-            pending = new_step()
+                          "reasoning": u["reasoning_output_tokens"], "cache_reason": None, **(buffered or new_step())})
+            last_steps[turn_id] = steps[-1]
     if not steps and usage_snapshot:
         raise SystemExit("Codex token_count snapshots were found without per-call token_usage_record entries. "
                          "A step-by-step replay cannot be reconstructed from cumulative snapshots.")
-    if steps and (pending["messages"] or pending["calls"]):
-        steps[-1]["messages"] += pending["messages"]
-        steps[-1]["calls"] += pending["calls"]
+    omitted = False
+    for turn_id, buffered in pending.items():
+        target = last_steps.get(turn_id)
+        if turn_id is None and not identified_turns and steps:
+            target = steps[-1]
+        if target is None:
+            omitted = True
+            continue
+        append_tail(target, buffered)
+    if omitted:
+        print("Codex activity without a measured call in its turn was omitted from the replay.", file=sys.stderr)
     # Summarize lifecycle order, elapsed intervals and timestamp extrema together.
     active, open_at, end, last_ts = None, None, None, None
     open_turn_id = None
