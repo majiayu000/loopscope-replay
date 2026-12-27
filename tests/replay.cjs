@@ -102,6 +102,48 @@ async function test() {
         await checkNext(await replay.locator('#seek').getAttribute('max'), english ? 'no next call' : '没有下一步')
       } finally { await replay.close() }
     }
+    // Reading the article must not start playback or replace the selected step.
+    await page.goto(url)
+    await page.evaluate(() => document.addEventListener('keydown', event => {
+      if (!['Shift','Control','Alt','Meta'].includes(event.key)) window.lastReplayKey = event
+    }, {capture:true}))
+    const key = async name => {
+      await page.keyboard.press(name)
+      return page.evaluate(() => window.lastReplayKey.defaultPrevented)
+    }
+    await page.locator('.review h2, .review .row').first().click()
+    assert.equal(await key('Space'), false, 'Space should scroll the article')
+    assert.equal(await key('ArrowRight'), false, 'arrow keys outside the player stay native')
+    await step(1)
+    await page.locator('#player').focus()
+    assert.equal(await key('ArrowRight'), true)
+    await step(2)
+    await page.locator('#player').focus()
+    assert.equal(await key('Shift+ArrowRight'), false, 'keep native text selection')
+    await step(2)
+    await page.locator('#step h3').evaluate(node => {
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      const selection = window.getSelection()
+      selection.removeAllRanges()
+      selection.addRange(range)
+    })
+    assert.equal(await key('ArrowRight'), false, 'allow native selection collapse')
+    await step(2)
+    await page.evaluate(() => window.getSelection().removeAllRanges())
+    await page.locator('#player').focus()
+    assert.equal(await key('Space'), true)
+    assert.equal(await page.textContent('#play span'), '暂停')
+    await page.keyboard.press('Escape')
+    assert.equal(await page.textContent('#play span'), '播放')
+    await nav('#test')
+    await step(13)
+    assert.equal(await key('ArrowLeft'), true, 'the last-test jump is a player control')
+    await step(12)
+    await nav('#trail button:first-child')
+    await step(6)
+    assert.equal(await key('ArrowRight'), true, 'the recap trail is a player control')
+    await step(7)
     for (const width of [1280,390]) {
       await page.setViewportSize({width,height:850})
       await page.goto(url)
