@@ -156,6 +156,26 @@ def command_seconds(duration):
     return round(seconds + nanos / 1e9, 2)
 
 
+def codex_command_output(item, r, cmd):
+    """Prefer the merged stream; separate streams carry no interleaving information."""
+    streams = []
+    for key in ("aggregated_output", "stdout", "stderr"):
+        value = item.get(key)
+        if isinstance(value, str) and value:
+            streams.append((key, value))
+            if key == "aggregated_output":
+                break
+    size = sum(len(value) for _, value in streams)
+    if r.personal(cmd):
+        return size, None
+    if len(streams) == 2:
+        # Give both streams room in the bounded preview, even on noisy commands.
+        excerpt = "\n".join(f"{key}:\n{preview(value, 6, 2)}" for key, value in streams)
+    else:
+        excerpt = preview(streams[0][1]) if streams else ""
+    return size, r.clean(excerpt, "command output")
+
+
 def parse_codex(rows, r):
     meta = next(x["payload"] for x in rows if x["type"] == "session_meta")
     turn = next((x["payload"] for x in rows if x["type"] == "turn_context"), {})
@@ -290,14 +310,13 @@ def parse_codex(rows, r):
             kind = item.get("type")
             if kind == "CommandExecution":
                 cmd = " && ".join(c.get("cmd", "") for c in item.get("parsed_cmd", [])) or " ".join(item.get("command", []))
-                out = item.get("aggregated_output") or item.get("stdout") or ""
+                size, output = codex_command_output(item, r, cmd)
                 open_call["commands"].append({
                     "cmd": r.clean(cmd, "command"),
                     "types": sorted({c.get("type", "unknown") for c in item.get("parsed_cmd", [])}),
                     "exit_code": item.get("exit_code"),
                     "seconds": command_seconds(item.get("duration")),
-                    "output_chars": len(out),
-                    "output": None if r.personal(cmd) else r.clean(preview(out), "command output"),
+                    "output_chars": size, "output": output,
                 })
             elif kind == "FileChange":
                 # The event is complete even when the patch itself was declined or failed.
