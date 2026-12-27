@@ -235,31 +235,31 @@ def parse_codex(rows, r):
                 pending_prompt_index = None
         # Newer Codex logs the prompt as an item_completed UserMessage, older ones as user_message.
         msg = None
-        prompt_id = p.get("turn_id") if p.get("turn_id") is not None else current_turn_id
+        row_turn_id = p.get("turn_id") if p.get("turn_id") is not None else current_turn_id
         modern = t == "event_msg" and pt == "item_completed" and (p.get("item") or {}).get("type") == "UserMessage"
         if modern:
             msg = codex_prompt(x)
             # Non-text, blank or injected items are not evidence of a prompt.
             # Keep the legacy fallback available when there is no turn ID.
             saw_items = saw_items or bool(msg)
-        elif t == "event_msg" and pt == "user_message" and (prompt_id is not None or not saw_items):
+        elif t == "event_msg" and pt == "user_message" and (row_turn_id is not None or not saw_items):
             msg = codex_prompt(x)
         if msg:
             prompt = r.clean(preview(msg, 12, 2), "user message")
-            if prompt_id is None:
+            if row_turn_id is None:
                 pending_prompt_index = len(prompts)
                 prompts.append(prompt)
             else:
                 # Older and newer event envelopes can coexist. Use one
                 # prompt per recorded turn, preferring its modern envelope.
                 identified_turns = True
-                if prompt_id not in prompt_indices:
-                    prompt_indices[prompt_id] = len(prompts)
+                if row_turn_id not in prompt_indices:
+                    prompt_indices[row_turn_id] = len(prompts)
                     prompts.append(prompt)
-                elif modern and prompt_id not in modern_turns:
-                    prompts[prompt_indices[prompt_id]] = prompt
+                elif modern and row_turn_id not in modern_turns:
+                    prompts[prompt_indices[row_turn_id]] = prompt
                 if modern:
-                    modern_turns.add(prompt_id)
+                    modern_turns.add(row_turn_id)
         if t == "response_item" and pt == "message" and p.get("role") in ("developer", "user") and task is None:
             text = codex_text(p.get("content"))
             injected = injected_codex_context(text)
@@ -334,7 +334,8 @@ def parse_codex(rows, r):
                     open_call["other"].append({"type": kind})
         elif t == "token_usage_record":
             u = p["usage"]
-            turn_id = p.get("turn_id")
+            # A usage record can omit the ID already established by the lifecycle.
+            turn_id = row_turn_id
             turn_number = turn_numbers.setdefault(turn_id, len(turn_numbers) + 1)
             # A legacy prefix may lack lifecycle IDs. Attach its pending
             # request to the next measured turn rather than discard it
