@@ -40,3 +40,27 @@ class CodexContentEdits(unittest.TestCase):
                 edits, totals = self.replay({"new": {"type": "add", "content": "one\ntwo\n"}}, status)
                 self.assertEqual(edits, [])
                 self.assertEqual((totals["files_edited"], totals["lines_added"], totals["lines_removed"]), (0, 0, 0))
+
+    def test_updates_preserve_move_destinations_without_counting_an_extra_edit(self):
+        edits, totals = self.replay({
+            "first": {"type": "update", "unified_diff": "", "move_path": "sub/../renamed.txt"},
+            "second": {"type": "update", "unified_diff": "@@\n-old\n+new", "move_path": "/Users/alice/proj/新.txt"},
+            "third": {"type": "update", "unified_diff": "", "move_path": None},
+            "fourth": {"type": "update", "unified_diff": ""},
+        })
+        self.assertEqual([(e["path"], e.get("move_path")) for e in edits[:2]],
+                         [("first", "renamed.txt"), ("second", "/repo/新.txt")])
+        self.assertTrue(all("move_path" not in e for e in edits[2:]))
+        self.assertEqual((totals["files_edited"], totals["lines_added"], totals["lines_removed"]), (4, 1, 1))
+
+    def test_outside_destinations_are_hidden_and_rejected_moves_stay_absent(self):
+        for target in ("../private.txt", "/Users/alice/proj-sibling/private.txt", "~/private.txt",
+                       "file://remote/private.txt", "C:/private.txt"):
+            change = {"old": {"type": "update", "unified_diff": "", "move_path": target}}
+            with self.subTest(target=target):
+                edits, _ = self.replay(change)
+                self.assertIn("move_path", edits[0])
+                self.assertIsNone(edits[0]["move_path"])
+                self.assertNotIn("private.txt", json.dumps(edits))
+                for status in ("failed", "declined"):
+                    self.assertEqual(self.replay(change, status)[0], [])

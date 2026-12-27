@@ -43,6 +43,28 @@ def usable_cwd(value):
     return True
 
 
+def normalized_path(path):
+    return re.sub(r"^/private(?=/(tmp|var)(?:/|$))", "", posixpath.normpath(path))
+
+
+def move_destination(target, repo, home):
+    """Keep relative names relative; expose absolute names only within the recorded repo."""
+    if target.startswith("file:///"):
+        target = target.removeprefix("file://")
+    if "://" in target or target.startswith(("//", "\\")) or re.match(r"^[a-zA-Z]:", target):
+        return None  # Not a local POSIX path that we can place in the project.
+    if target.startswith("~/"):
+        target = home + target[1:]
+    if not target.startswith("/"):
+        # No per-command cwd here: do not invent an absolute destination.
+        relative = posixpath.normpath(target)
+        return None if relative == ".." or relative.startswith("../") else relative
+    if not repo or not repo.startswith("/") or outside_repo(target, repo, home):
+        return None
+    relative = posixpath.relpath(normalized_path(target), normalized_path(repo))
+    return "/repo" if relative == "." else "/repo/" + relative
+
+
 def outside_repo(target, repo, home):
     """Check recorded absolute paths lexically, without accessing their filesystem."""
     target = target.removeprefix("file://")
@@ -53,9 +75,5 @@ def outside_repo(target, repo, home):
     if not repo:
         return True
 
-    def normalize(path):
-        path = posixpath.normpath(path)
-        return re.sub(r"^/private(?=/(tmp|var)(?:/|$))", "", path)
-
-    repo, path = normalize(repo), normalize(target)
+    repo, path = normalized_path(repo), normalized_path(target)
     return path != repo and not path.startswith(repo.rstrip("/") + "/")

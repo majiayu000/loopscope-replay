@@ -1,6 +1,8 @@
 """Bounded replay previews and edit evidence from diffs or raw Writes."""
 import re
 
+from privacy import move_destination
+
 
 def preview(text, head=14, tail=6, width=160):
     return preview_lines(text.splitlines(), head, tail, width)
@@ -73,7 +75,14 @@ def codex_edit(r, path, change):
         # Count literal rows without placing a newly created or deleted file's body in the replay.
         count = content_rows(content)
         return edit_summary(r, path, kind, "", count if kind == "add" else 0, count if kind == "delete" else 0)
-    return edit(r, path, kind, diff or "")
+    summary = edit(r, path, kind, diff or "")
+    move = change.get("move_path")
+    if kind == "update" and isinstance(move, str) and move.strip():
+        # A move is one edit; missing/private destinations must not become
+        # a second file or contribute fictitious added or removed lines.
+        dest = move_destination(move, r.repo, r.home)
+        summary["move_path"] = r.clean(dest, "move destination") if dest is not None else None
+    return summary
 
 
 def write_edit(r, path, content):
