@@ -5,6 +5,7 @@ Usage: python3 sessions.py [--cwd DIR] [--agent codex|claude] [--limit 10] [--al
 
 Reads only the start and the end of each log. Status:
   finished     the agent completed its last turn
+  aborted      Codex explicitly interrupted its last turn
   running      no completion yet and the file changed in the last 10 minutes
   unfinished   no completion and the file has been idle longer than that
 Automated runs (codex exec, claude -p / SDK, subagents) are hidden unless --all.
@@ -88,7 +89,7 @@ def count_usage_records(path):
     return None if snapshot and not n else n
 
 
-def codex_tail_finished(rows):
+def codex_tail_terminal(rows):
     """Match terminal IDs to the most recent start visible in the bounded tail."""
     terminals = []
     for row in reversed(rows):
@@ -97,14 +98,15 @@ def codex_tail_finished(rows):
         payload = as_object(row.get("payload"))
         kind, turn_id = payload.get("type"), payload.get("turn_id")
         if kind in ("task_complete", "turn_aborted"):
-            if turn_id is None:
-                return True
-            terminals.append(turn_id)
+            if not terminals and turn_id is None:
+                return kind  # The newest terminal is valid for any start.
+            terminals.append((turn_id, kind))
         elif kind == "task_started":
-            return bool(terminals) if turn_id is None else turn_id in terminals
+            return next((outcome for owner, outcome in terminals
+                         if owner is None or turn_id is None or turn_id == owner), None)
     # When the start is outside the retained tail, the terminal is the only
     # available lifecycle evidence, matching the previous bounded behavior.
-    return bool(terminals)
+    return terminals[0][1] if terminals else None
 
 
 def codex(path):
@@ -147,14 +149,15 @@ def codex(path):
                  and isinstance(x.get("payload"), dict)), {})
     automated = codex_automated(meta)
     tail = tail_lines(path)
-    finished = codex_tail_finished(tail)
+    terminal = codex_tail_terminal(tail)
     started = meta.get("timestamp")
     if not isinstance(started, str) or not started.strip():
         started = first_timestamp(head)
     if usable_cwd(meta.get("cwd")):
         cwd = meta["cwd"]
     return {"agent": "codex", "cwd": cwd, "started": started,
-            "prompt": prompt, "calls": None, "finished": finished, "automated": automated}
+            "prompt": prompt, "calls": None, "finished": terminal == "task_complete", "aborted": terminal == "turn_aborted",
+            "automated": automated}
 
 
 def first_timestamp(head):
@@ -262,7 +265,8 @@ def main():
             except OSError:
                 continue
         idle = now - stamp.st_mtime
-        info["status"] = "finished" if info["finished"] else "running" if idle < RUNNING_S else "unfinished"
+        info["status"] = ("aborted" if info.pop("aborted", False) else "finished" if info["finished"]
+                          else "running" if idle < RUNNING_S else "unfinished")
         info["last_write"] = time.strftime("%m-%d %H:%M", time.localtime(stamp.st_mtime))
         info["path"] = str(path)
         info["prompt"] = "[hidden]" if SECRET.search(info["prompt"]) else compact_prompt(info["prompt"])

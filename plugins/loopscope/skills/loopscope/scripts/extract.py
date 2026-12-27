@@ -424,8 +424,8 @@ def parse_codex(rows, r):
         print("Codex activity without a measured call in its turn was omitted from the replay.", file=sys.stderr)
     # Summarize lifecycle order, elapsed intervals and timestamp extrema together.
     active, open_at, end, last_ts = None, None, None, None
-    open_turn_id = None
-    finished = False
+    latest_turn_id = None
+    terminal = None
     for x in rows:
         kind = (x.get("payload") or {}).get("type") if x["type"] == "event_msg" else None
         stamp = x.get("timestamp")
@@ -435,23 +435,22 @@ def parse_codex(rows, r):
                 last_ts = instant
             if kind == "task_started":
                 open_at = instant
-                open_turn_id = x["payload"].get("turn_id")
-                finished = False
+                latest_turn_id = x["payload"].get("turn_id")
+                terminal = None
             elif kind in ("task_complete", "turn_aborted"):
                 terminal_turn_id = x["payload"].get("turn_id")
                 # A delayed terminal for a preceding identified turn cannot
-                # finish the current one. Keep legacy idless events compatible.
-                if (open_at is not None and open_turn_id is not None
-                        and terminal_turn_id is not None and terminal_turn_id != open_turn_id):
+                # replace the current outcome, including after the turn closed.
+                if (latest_turn_id is not None
+                        and terminal_turn_id is not None and terminal_turn_id != latest_turn_id):
                     continue
                 if open_at is not None:
                     active = (0.0 if active is None else active) + (instant - open_at)
                     open_at = None
-                    open_turn_id = None
                 if end is None or instant > end:
                     end = instant
-                finished = True
-    if steps and (end is None or not finished):
+                terminal = kind
+    if steps and (end is None or terminal is None):
         # An unfinished turn can have measured steps after the last closed
         # turn. The replay's elapsed time must encompass those observations.
         measured_end = max(s["t_abs"] for s in steps)
@@ -460,7 +459,8 @@ def parse_codex(rows, r):
         "agent": "Codex CLI", "agent_version": meta.get("cli_version"), "originator": meta.get("originator"),
         "model": model, "context_window": (start.get("payload") or {}).get("model_context_window"),
         "last_ts": last_ts,
-        "t0": t0, "end": end, "active_s": active, "finished": finished,
+        "t0": t0, "end": end, "active_s": active,
+        "finished": terminal == "task_complete", "aborted": terminal == "turn_aborted",
         "automated": codex_automated(meta),
         "task": task, "prompts": prompts, "context": context, "steps": steps,
         "turn_prompts": {number: (prompts[prompt_indices[turn_id]] if turn_id in prompt_indices
@@ -842,7 +842,8 @@ def finish(parsed):
                                  "gap_before_s": round(in_turn[0]["t"] - before["t"], 1) if before else None})
     last_event = parsed.get("last_ts") or parsed["end"] or (t0 + steps[-1]["t"] if steps else t0)
     idle = time.time() - last_event
-    status = "finished" if parsed.get("finished") else "running" if idle < 600 else "unfinished"
+    status = ("aborted" if parsed.get("aborted") else "finished" if parsed.get("finished")
+              else "running" if idle < 600 else "unfinished")
     main_model = parsed["model"]
     main_price = prices[main_model] if main_model in prices else price_for(main_model)
     return {

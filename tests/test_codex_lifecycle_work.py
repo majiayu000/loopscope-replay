@@ -53,7 +53,8 @@ class CodexLifecycleWork(unittest.TestCase):
         parsed = extract.parse_codex(rows, redactor)
         self.assertEqual(parsed["end"], extract.ts("2026-01-01T00:00:14Z"))
         self.assertEqual(parsed["active_s"], 5.0)
-        self.assertTrue(parsed["finished"])
+        self.assertTrue(parsed["aborted"])
+        self.assertFalse(parsed["finished"])
 
     def test_delayed_terminal_does_not_close_new_turn(self):
         def event(stamp, kind, turn):
