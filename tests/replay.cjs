@@ -25,6 +25,10 @@ async function test() {
         run.agent = 'Claude Code'
         run.steps[1].calls.push({tool:'Write', commands:[], other:[], edits:[
           {path:'fixture.txt', change:'update', added:null, removed:null, diff:''},
+          {path:'empty.marker', change:'add', added:0, removed:0, diff:''},
+          {path:'empty.marker', change:'delete', added:0, removed:0, diff:''},
+          {path:'claude.marker', change:'create', added:null, removed:null, diff:''},
+          {path:'legacy.marker', added:1, removed:0, diff:''},
           {path:'old.txt', move_path:'/repo/new.txt', change:'update', added:0, removed:0, diff:''},
           {path:'private-move.txt', move_path:null, change:'update', added:0, removed:0, diff:''}
         ]})
@@ -49,6 +53,13 @@ async function test() {
         const unknownEdit = replay.locator('#step .call-h').filter({hasText:'fixture.txt'})
         assert.equal(await unknownEdit.locator('.st').textContent(),
           folder === 'csv-replay-en' ? 'Diff unavailable' : '未记录差异')
+        const labels = path => replay.locator('#step .call-h').filter({hasText:path}).locator('.k').allTextContents()
+        const englishCard = folder === 'csv-replay-en'
+        assert.deepEqual(await labels('empty.marker'), englishCard ? ['File created','File deleted'] : ['创建文件','删除文件'])
+        assert.deepEqual(await labels('claude.marker'), [englishCard ? 'File created' : '创建文件'])
+        // Add-only line counts can also belong to an update; old reports need a neutral label.
+        assert.deepEqual(await labels('legacy.marker'), [englishCard ? 'edit' : '修改文件'])
+        assert.deepEqual(await labels('fixture.txt'), [englishCard ? 'edit' : '修改文件'])
         const headers = await replay.locator('#step .call-h').allTextContents()
         assert.ok(headers.some(s => s.includes('old.txt → /repo/new.txt')))
         const hidden = folder === 'csv-replay-en' ? 'destination hidden' : '目标路径已隐藏'
