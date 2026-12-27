@@ -261,6 +261,26 @@ class CheckAndBuild(unittest.TestCase):
         self.assertIn("headline: missing", res.stdout)
         self.assertIn("is jargon", res.stdout)
 
+    def test_story_requires_visible_text_in_each_required_field(self):
+        res, _ = self.check(article(headline=" \t ", summary={"task": "\n", "result": "\u3000"}))
+        self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
+        for field in ("headline", "summary.task", "summary.result"):
+            self.assertIn(f"{field}: missing", res.stdout)
+
+        res, _ = self.check(article(headline="  Parser repaired.  ",
+                                    summary={"task": "\tFix the parser.", "result": "Done.\n"}))
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+    def test_story_reports_non_text_values_at_their_fields(self):
+        for fields, where in (({"headline": 123}, "headline"), ({"summary": []}, "summary"),
+                              ({"summary": {"task": None, "result": "Done."}}, "summary.task"),
+                              ({"summary": {"task": "Review.", "result": True}}, "summary.result")):
+            with self.subTest(where=where):
+                res, _ = self.check(article(**fields))
+                self.assertEqual(res.returncode, 1)
+                self.assertIn(f"{where}: expected", res.stderr)
+                self.assertNotIn("Traceback", res.stderr)
+
     def test_rejects_overprecise_money(self):
         res, _ = self.check(article(steps={"1": {"title": "Run", "body": "It cost $0.074800."}}))
         self.assertIn("too precise", res.stdout)
