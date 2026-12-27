@@ -13,6 +13,7 @@ Only symlinks to this checkout are created or removed; anything else at those pa
 """
 import argparse
 import os
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.realpath(__file__))
 SRC = os.path.join(ROOT, "plugins", "loopscope", "skills", "loopscope")
@@ -52,8 +53,18 @@ def main():
     # A link can be created even when its target does not exist. Detect an
     # incomplete checkout before changing any agent's skill directory.
     manifest = os.path.join(SRC, "SKILL.md")
-    if not a.uninstall and not os.path.isfile(manifest):
-        ap.error(f"missing skill entry file: {manifest}. Extract or clone the complete LoopScope folder.")
+    if not a.uninstall:
+        if not os.path.isfile(manifest):
+            ap.error(f"missing skill entry file: {manifest}. Extract or clone the complete LoopScope folder.")
+        # Check every destination before registering the skill with the first
+        # agent. Missing directories can be created; a file or dangling
+        # symlink anywhere in their path cannot be used as a directory.
+        for dest in LINKS:
+            for parent in Path(dest).parents:
+                if os.path.lexists(parent):
+                    if not parent.is_dir():
+                        ap.error(f"cannot install {dest}: {parent} is not a directory")
+                    break
     for dest in LINKS:
         (unlink if a.uninstall else link)(dest, a.dry_run)
 

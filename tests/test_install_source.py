@@ -43,6 +43,41 @@ class InstallSource(unittest.TestCase):
                     self.assertFalse(result.stdout)
                     self.assertEqual(list(self.home.iterdir()), [])
 
+    def test_blocked_parent_is_reported_before_any_agent_link_is_created(self):
+        self.source.mkdir(parents=True)
+        self.manifest.write_text("# Synthetic skill\n", encoding="utf-8")
+        for host, shape in ((".codex", "file"), (".agents", "dangling")):
+            blocker = self.home / host
+            if shape == "file":
+                blocker.write_text("keep this file", encoding="utf-8")
+            else:
+                blocker.symlink_to(self.home / "missing")
+            try:
+                for flags in (("--dry-run",), ()):
+                    with self.subTest(host=host, shape=shape, flags=flags):
+                        result = self.invoke(*flags)
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn(str(blocker), result.stderr)
+                        self.assertNotIn("Traceback", result.stderr)
+                        self.assertFalse(result.stdout)
+                        self.assertEqual(list(self.home.iterdir()), [blocker])
+            finally:
+                blocker.unlink()
+
+    def test_install_accepts_existing_symlink_to_a_directory(self):
+        self.source.mkdir(parents=True)
+        self.manifest.write_text("# Synthetic skill\n", encoding="utf-8")
+        profile = self.home / "profile"
+        profile.mkdir()
+        (self.home / ".claude").symlink_to(profile, target_is_directory=True)
+        installed = self.invoke()
+        self.assertEqual(installed.returncode, 0, installed.stderr)
+        self.assertTrue((profile / "skills/loopscope").samefile(self.source))
+        removed = self.invoke("--uninstall")
+        self.assertEqual(removed.returncode, 0, removed.stderr)
+        self.assertFalse((profile / "skills/loopscope").is_symlink())
+        self.assertTrue((self.home / ".claude").is_symlink())
+
     def test_valid_install_and_cleanup_after_the_source_is_gone(self):
         self.source.mkdir(parents=True)
         self.manifest.write_text("# Synthetic skill\n", encoding="utf-8")
