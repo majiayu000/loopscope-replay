@@ -114,6 +114,38 @@ class FailedClaudeEdits(unittest.TestCase):
                 self.assertEqual(data["derived"]["lines_added"], added)
                 self.assertNotIn("proposed one", json.dumps(data))
 
+    def test_write_overwrite_uses_result_kind_and_only_counts_recorded_changes(self):
+        detail = {"type": "update", "filePath": "/Users/alice/proj/file.txt",
+                  "originalFile": "old", "content": "new"}
+        data = self.replay("Write", False, "proposed", patch=[{"lines": ["-old", "+new"]}], detail=detail)
+        edit, = data["steps"][0]["calls"][0]["edits"]
+        self.assertEqual((edit["change"], edit["added"], edit["removed"], edit["diff"]),
+                         ("update", 1, 1, "-old\n+new"))
+
+        # The producer may omit a diff for a large original or a diff timeout.
+        for original in (None, "original"):
+            with self.subTest(original=original):
+                data = self.replay("Write", False, "proposed", patch=[], detail={**detail, "originalFile": original})
+                edit, = data["steps"][0]["calls"][0]["edits"]
+                self.assertEqual((edit["change"], edit["added"], edit["removed"], edit["diff"]),
+                                 ("update", None, None, ""))
+                derived = data["derived"]
+                self.assertEqual((derived["files_edited"], derived["lines_added"], derived["lines_removed"]),
+                                 (1, None, None))
+
+    def test_write_identical_recorded_contents_are_not_an_edit(self):
+        for content in ("", "kept line\n"):
+            with self.subTest(content=content):
+                detail = {"type": "update", "filePath": "/Users/alice/proj/file.txt",
+                          "originalFile": content, "content": content}
+                data = self.replay("Write", False, "different proposed content", patch=[], detail=detail)
+                call = data["steps"][0]["calls"][0]
+                self.assertEqual(call["edits"], [])
+                self.assertEqual(call["other"], [{"type": "Write (unchanged)"}])
+                derived = data["derived"]
+                self.assertEqual((derived["files_edited"], derived["lines_added"], derived["lines_removed"]),
+                                 (0, 0, 0))
+
     def test_write_creation_fallback_requires_matching_result_content(self):
         path = "/Users/alice/proj/file.txt"
         for detail in ({"type": "create", "filePath": path},

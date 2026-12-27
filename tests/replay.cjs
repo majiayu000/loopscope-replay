@@ -23,6 +23,9 @@ async function test() {
         const run = JSON.parse(json)
         assert.equal(run.synthetic, true)
         run.agent = 'Claude Code'
+        run.steps[1].calls.push({tool:'Write', commands:[], other:[], edits:[
+          {path:'fixture.txt', change:'update', added:null, removed:null, diff:''}
+        ]})
         Object.assign(run.steps[1], {reasoning_blocks:2, reasoning:23})
         const evidence = {prev_hit_pct:80, next_hit_pct:20, recovered_next:false, same_model:true}
         run.steps[1].cache_event = {...evidence, type:'long_gap', gap_s:3661}
@@ -41,6 +44,9 @@ async function test() {
       try {
         await replay.setContent(fixture)
         await replay.locator('#seek').fill('2')
+        const unknownEdit = replay.locator('#step .call-h').filter({hasText:'fixture.txt'})
+        assert.equal(await unknownEdit.locator('.st').textContent(),
+          folder === 'csv-replay-en' ? 'Diff unavailable' : '未记录差异')
         await replay.locator('#step details summary').click()
         const reasoning = await replay.locator('#step details .think').textContent()
         assert.equal(reasoning, folder === 'csv-replay-en'

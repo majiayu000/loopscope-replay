@@ -19,7 +19,7 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from edit_evidence import codex_edit, edit, preview, write_edit
+from edit_evidence import codex_edit, edit, edit_summary, preview, write_edit
 from privacy import SECRET, outside_repo, require_clean, usable_cwd
 from prompts import as_object, claude_prompt, codex_prompt, codex_text, injected_codex_context, text_of
 from report_output import require_distinct_output, write_report
@@ -441,7 +441,17 @@ def claude_tool(r, block, result, structured):
         path = inp.get("file_path") or inp.get("notebook_path") or ""
         patch = (structured or {}).get("structuredPatch") or []
         diff = "\n".join(l for h in patch for l in h.get("lines", []))
-        if not diff and name == "Write":
+        overwrite = (name == "Write" and structured and structured.get("type") == "update"
+                     and structured.get("filePath") == path)
+        if overwrite and not diff:
+            # No hunks can mean unchanged, a skipped large file, or a timed-out
+            # diff. The proposed body is never a list of added lines here.
+            original = structured.get("originalFile")
+            if isinstance(original, str) and original == structured.get("content"):
+                call["other"].append({"type": "Write (unchanged)"})
+            else:
+                call["edits"].append(edit_summary(r, path, "update", "", None, None))
+        elif not diff and name == "Write":
             # A creation can be modified at approval time. Prefer the returned
             # contents (even an empty file) only when the result names this path.
             content = inp.get("content") or ""
@@ -450,8 +460,8 @@ def claude_tool(r, block, result, structured):
                 content = structured["content"]
             call["edits"].append(write_edit(r, path, content))
         else:
-            call["edits"].append(edit(r, path, "create" if name == "Write" else "update", diff,
-                                      hunk_lines=True))
+            change = "create" if name == "Write" and not overwrite else "update"
+            call["edits"].append(edit(r, path, change, diff, hunk_lines=True))
     elif name in ("Agent", "Task"):
         call["other"].append({"type": "subagent"})
     else:
@@ -672,8 +682,11 @@ def finish(parsed):
             failed_commands += sum(m["exit_code"] not in (0, None) for m in call["commands"])
             for e in call["edits"]:
                 edited_paths.add(e["path"])
-                lines_added += e["added"]
-                lines_removed += e["removed"]
+                if e["added"] is None or e["removed"] is None:
+                    lines_added = lines_removed = None
+                elif lines_added is not None:
+                    lines_added += e["added"]
+                    lines_removed += e["removed"]
     derived = {
         "steps": len(steps),
         "duration_s": round(end - t0, 1) if end is not None else None,
