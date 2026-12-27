@@ -21,7 +21,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from edit_evidence import codex_edit, edit, edit_summary, preview, write_edit
 from privacy import SECRET, outside_repo, require_clean, usable_cwd
-from prompts import as_object, claude_prompt, codex_prompt, codex_text, injected_codex_context, text_of
+from prompts import (as_object, claude_prompt, codex_prompt, codex_response_prompt, codex_text,
+                     injected_codex_context, text_of)
 from report_output import require_distinct_output, write_report
 from session_events import (claude_finished, claude_model_response, claude_response_id, claude_sdk_entrypoint,
                             claude_tool_id, codex_automated, turn_bounds)
@@ -210,7 +211,7 @@ def parse_codex(rows, r):
     current_turn_id = None
     identified_turns = False
     pending_prompt_index = None
-    prompt_indices, modern_turns = {}, set()
+    prompt_indices, modern_turns, response_prompts = {}, set(), {}
     for x in rows:
         p = x.get("payload") or {}
         t, pt = x["type"], p.get("type")
@@ -244,6 +245,13 @@ def parse_codex(rows, r):
             saw_items = saw_items or bool(msg)
         elif t == "event_msg" and pt == "user_message" and (row_turn_id is not None or not saw_items):
             msg = codex_prompt(x)
+        elif (t == "response_item" and pt == "message" and p.get("role") == "user"
+              and isinstance(row_turn_id, str) and row_turn_id.strip()
+              and row_turn_id not in prompt_indices and row_turn_id not in response_prompts):
+            # Some exports omit the prompt event. Keep the first usable response
+            # copy per identified turn, without shifting legacy positional labels.
+            if fallback := codex_response_prompt(x):
+                response_prompts[row_turn_id] = r.clean(preview(fallback, 12, 2), "user message")
         if msg:
             prompt = r.clean(preview(msg, 12, 2), "user message")
             if row_turn_id is None:
@@ -395,9 +403,10 @@ def parse_codex(rows, r):
         "t0": t0, "end": end, "active_s": active, "finished": finished,
         "automated": codex_automated(meta),
         "task": task, "prompts": prompts, "context": context, "steps": steps,
-        "turn_prompts": {number: prompts[prompt_indices[turn_id]]
-                         for turn_id, number in turn_numbers.items() if turn_id in prompt_indices}
-                        if identified_turns else None,
+        "turn_prompts": {number: (prompts[prompt_indices[turn_id]] if turn_id in prompt_indices
+                                  else response_prompts.get(turn_id))
+                         for turn_id, number in turn_numbers.items()}
+                        if identified_turns or response_prompts else None,
         "events": events, "long_gap_s": 1800,  # OpenAI: GPT-5.6+ cached prefixes stay reusable 30 min after last use
     }
 
