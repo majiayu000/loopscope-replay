@@ -318,13 +318,14 @@ __AFTER__
     turn: n => `第 ${n} 轮`, aborted: t => `最后一轮已中断。此回放包含截至 ${t} 的记录。`, running: t => `这次会话还在进行中。本页是截至 ${t} 的快照，之后发生的事不在这里。`, unfinished: t => `这次会话没有正常结束（最后记录于 ${t}），可能被中断或仍在等待。`, you: n => `你说（第 ${n} 轮开始）`, phase: (k, t) => `阶段 ${k} · ${t}`, reported: r => `日志记录的原因：${r}`, extra: v => `比正常多花约 ${v}`,
     ev: {
       cold_start: ['冷启动', '会话的第一次调用，这段对话还没有缓存，只有各会话共用的开头可能命中。'],
+      low_reuse: ['缓存复用较少', '这次调用复用的缓存较少。日志未提供足够的模型信息来判断原因。'],
       server_miss: ['缓存复用较少', '模型未变，也未记录上下文压缩。仅凭缓存计数无法确定原因。'],
       long_gap: ['长间隔后缓存复用较少', '两次调用的间隔超过回放判定阈值。仅凭时间无法确认缓存已过期。'],
       after_compaction: ['上下文刚被压缩', '压缩改写了前面的历史，请求开头变了，之前的缓存对不上。'],
       model_switch: ['换了模型', '缓存不能跨模型复用。'],
       prefix_changed: ['前面的内容变了', '只命中了开头一部分，之后的内容和上一次请求不再一致。']
     },
-    evidence: (e, hasNext) => [`距上一步 ${e.gap_s} 秒`, `上一步命中 ${e.prev_hit_pct}%`, !hasNext ? '没有下一步' : e.next_hit_pct == null ? '下一步缓存命中率未知' : `下一步命中 ${e.next_hit_pct}%${e.recovered_next ? '，已恢复' : ''}`, e.same_model ? '模型没变' : '模型变了'],
+    evidence: (e, hasNext) => [`距上一步 ${e.gap_s} 秒`, `上一步命中 ${e.prev_hit_pct}%`, !hasNext ? '没有下一步' : e.next_hit_pct == null ? '下一步缓存命中率未知' : `下一步命中 ${e.next_hit_pct}%${e.recovered_next ? '，已恢复' : ''}`, e.same_model == null ? '无法判断模型是否变化' : e.same_model ? '模型没变' : '模型变了'],
     other: t => ({wait: '▸ 等待上一条命令继续输出', stdin: '▸ 向运行中的进程输入', request_user_input_async: '▸ 向用户提问'}[t] || `▸ 调用 ${t}`)
   } : {
     sec: 's', min: 'min', hour: 'h', duration: 'start to finish', active: 'time spent working', activeTurns: n => `time spent working · ${n} turns`, calls: 'model calls', hit: 'input tokens from cache', est: 'at public prices',
@@ -337,13 +338,14 @@ __AFTER__
     turn: n => `turn ${n}`, aborted: t => `The last turn was interrupted. This replay includes activity recorded through ${t}.`, running: t => `This session is still running. This page is a snapshot as of ${t}.`, unfinished: t => `This session did not finish normally (last activity ${t}); it may have been interrupted.`, you: n => `you said (start of turn ${n})`, phase: (k, t) => `Stage ${k} · ${t}`, reported: r => `reason logged by the agent: ${r}`, extra: v => `about ${v} more than usual`,
     ev: {
       cold_start: ['Cold start', 'First call of the session: nothing of this conversation is cached yet; only the prefix shared by all sessions may hit.'],
+      low_reuse: ['Low cache reuse', 'This call reused less of the previous input. The log does not identify both models.'],
       server_miss: ['Low cache reuse', 'The model stayed the same and no compaction was recorded. The cache counters alone do not identify the cause.'],
       long_gap: ['Low cache reuse after a long gap', 'The gap between calls exceeded the replay threshold. The timing alone does not prove the cache expired.'],
       after_compaction: ['Context was just compacted', 'Compaction rewrote the history, so the prompt no longer starts the same way.'],
       model_switch: ['Model changed', 'Caches are not shared across models.'],
       prefix_changed: ['Earlier content changed', 'Only the beginning matched; later content differs from the previous request.']
     },
-    evidence: (e, hasNext) => [`${e.gap_s}s after the previous call`, `previous call ${e.prev_hit_pct}% cached`, !hasNext ? 'no next call' : e.next_hit_pct == null ? 'next call: cache hit rate unavailable' : `next call ${e.next_hit_pct}% cached${e.recovered_next ? ', recovered' : ''}`, e.same_model ? 'same model' : 'model changed'],
+    evidence: (e, hasNext) => [`${e.gap_s}s after the previous call`, `previous call ${e.prev_hit_pct}% cached`, !hasNext ? 'no next call' : e.next_hit_pct == null ? 'next call: cache hit rate unavailable' : `next call ${e.next_hit_pct}% cached${e.recovered_next ? ', recovered' : ''}`, e.same_model == null ? 'model comparison unavailable' : e.same_model ? 'same model' : 'model changed'],
     other: t => ({wait: '▸ waited for a running command', stdin: '▸ wrote to a running process', request_user_input_async: '▸ asked the user'}[t] || `▸ called ${t}`)
   };
   const d = run.derived, steps = run.steps;

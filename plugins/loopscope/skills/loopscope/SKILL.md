@@ -44,7 +44,8 @@ It exits when it sees something secret-looking; tell the user, do not work aroun
   - `cold_start`: first call of the session.
   - `long_gap`: the gap since the previous call passed the replay threshold: 30 minutes for Codex, 60 for Claude Code. The timing alone does not prove the cache expired.
   - `after_compaction`: the context was compacted just before.
-  - `model_switch`: the model changed.
+  - `model_switch`: both calls name their models and the names differ.
+  - `low_reuse`: the cache counters show low reuse, but at least one model name is missing and no gap or compaction explains the classification. A null `same_model` means the models cannot be compared, including on gap or compaction events.
   - `prefix_changed`: part of the prompt still hit; content after that point changed.
   - `server_miss`: short gap, same model, no compaction, and nothing beyond the prefix every session shares was cached. The counters do not identify the cause. For Codex, OpenAI's docs say a cache lives on one machine, so a request routed elsewhere misses; present that as a possible explanation, not a certainty.
   Claude Code sometimes logs why a cache missed; it is in `reported_reason` (e.g. `tools_changed`, `model_changed`). Prefer it over the inferred `type` when present.
