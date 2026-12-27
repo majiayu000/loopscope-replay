@@ -11,6 +11,30 @@ SCRIPTS = Path(__file__).resolve().parents[1] / "plugins/loopscope/skills/loopsc
 
 
 class UnicodePipeline(unittest.TestCase):
+    def test_checker_prints_utf8_diagnostics_in_an_ascii_locale(self):
+        # Text budgets only warn; a localized message must not turn that into a failure.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report, article = root / "run.json", root / "article.json"
+            report.write_text(json.dumps({"steps": []}), encoding="utf-8")
+            env = {**os.environ, "LC_ALL": "C", "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0",
+                   "PYTHONIOENCODING": "ascii:strict"}
+            for headline, status, expected in [
+                ("文字核对完成。" * 10, 0, "warning: headline:"),
+                ("已核对 9876 段文字。", 1, "not found in run.json"),
+            ]:
+                with self.subTest(headline=headline):
+                    article.write_text(json.dumps({"title": "核对", "lang": "zh-CN", "headline": headline,
+                                                   "summary": {"task": "核对文字", "result": "已检查"}}),
+                                       encoding="utf-8")
+                    result = subprocess.run([sys.executable, SCRIPTS / "check.py", report, article],
+                                            capture_output=True, env=env)
+                    output = result.stdout.decode("utf-8")
+                    self.assertEqual(result.returncode, status, result.stderr)
+                    self.assertIn(expected, output)
+                    self.assertIn("核对", output)
+                    self.assertNotIn(b"Traceback", result.stderr)
+
     def test_unicode_roundtrip(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
