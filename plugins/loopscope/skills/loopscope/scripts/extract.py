@@ -689,6 +689,13 @@ def parse_claude(rows, r):
 
 
 # ---------------------------------------------------------------- shared
+def same_recorded_model(left, right):
+    """Return None when the log cannot establish whether the model changed."""
+    if any(not isinstance(name, str) or name.strip() in ("", "unknown") for name in (left, right)):
+        return None
+    return left == right
+
+
 def cache_event(s, prev, nxt, compacted, shared, long_gap, pr):
     """shared: tokens cached on the session's first call, i.e. the prefix every session
     shares (system prompt and tool definitions). Hitting only that much means this
@@ -701,9 +708,11 @@ def cache_event(s, prev, nxt, compacted, shared, long_gap, pr):
     if s["input"] < 1024 or s["cached"] >= 0.5 * expected:
         return None
     gap = s["t"] - prev["t"]
-    kind = ("model_switch" if s["model"] != prev["model"] else
+    same_model = same_recorded_model(s["model"], prev["model"])
+    kind = ("model_switch" if same_model is False else
             "after_compaction" if compacted else
             "long_gap" if gap > long_gap else
+            "low_reuse" if same_model is None else
             "server_miss" if s["cached"] <= shared + 128 else
             "prefix_changed")
     extra = (expected - s["cached"]) * (pr["fresh"] - pr["cached"]) / 1e6 if pr else None
@@ -717,10 +726,9 @@ def cache_event(s, prev, nxt, compacted, shared, long_gap, pr):
         # A successor on a different or unidentified model can report hits
         # without demonstrating recovery for the model that missed.
         "recovered_next": bool(nxt and nxt["input"] > 0
-                               and (s["model"] or "").strip() not in ("", "unknown")
-                               and s["model"] == nxt["model"]
+                               and same_recorded_model(s["model"], nxt["model"]) is True
                                and nxt["cached"] >= 0.8 * min(s["input"], nxt["input"])),
-        "same_model": s["model"] == prev["model"],
+        "same_model": same_model,
         "extra_cost_usd": extra,
     }
 

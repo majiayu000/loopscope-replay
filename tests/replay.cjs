@@ -34,11 +34,12 @@ async function test() {
         ]})
         Object.assign(run.steps[1], {reasoning_blocks:2, reasoning:23})
         const evidence = {prev_hit_pct:80, next_hit_pct:20, recovered_next:false, same_model:true}
-        run.steps[1].cache_event = {...evidence, type:'long_gap', gap_s:3661}
+        run.steps[1].cache_event = {...evidence, type:'long_gap', gap_s:3661, same_model:null}
         run.steps[2].cache_event = {...evidence, type:'server_miss', gap_s:3, reported_reason:'fixture-reason'}
         // A recorded successor can have no input tokens, hence no hit percentage.
         const miss = {...evidence, type:'server_miss', gap_s:3, next_hit_pct:null}
         run.steps[3].cache_event = miss
+        run.steps[5].cache_event = {...miss, type:'low_reuse', same_model:null}
         Object.assign(run.steps[4], {input:0, cached:0, fresh:0})
         run.steps[6].cache_event = {...miss, next_hit_pct:0}
         run.steps[7].cached = 0
@@ -97,6 +98,12 @@ async function test() {
           await replay.locator('#seek').fill(String(position))
           assert.ok((await event.locator('li').allTextContents()).includes(expected))
         }
+        const unknownModels = english ? 'model comparison unavailable' : '无法判断模型是否变化'
+        await checkNext(2, unknownModels)
+        await checkNext(3, english ? 'same model' : '模型没变')
+        await checkNext(6, unknownModels)
+        assert.equal(await event.locator('b').textContent(), '⚠ ' + missTitle)
+        assert.doesNotMatch(await event.innerText(), /The model stayed the same|Model changed|模型未变|换了模型/)
         await checkNext(4, english ? 'next call: cache hit rate unavailable' : '下一步缓存命中率未知')
         await checkNext(7, english ? 'next call 0% cached' : '下一步命中 0%')
         await checkNext(await replay.locator('#seek').getAttribute('max'), english ? 'no next call' : '没有下一步')

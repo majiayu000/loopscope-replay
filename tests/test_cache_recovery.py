@@ -64,3 +64,46 @@ class CacheRecovery(unittest.TestCase):
                 event = run["steps"][1]["cache_event"]
                 self.assertEqual(event["next_hit_pct"], 100.0)
                 self.assertIs(event["recovered_next"], recovered)
+
+    def test_missing_model_names_never_establish_a_switch_or_match(self):
+        known = "claude-sonnet-4-5"
+        for previous, current, relation, kind in (
+            (known, None, None, "low_reuse"), (None, known, None, "low_reuse"),
+            (None, None, None, "low_reuse"), ("unknown", known, None, "low_reuse"),
+            ("unknown", "unknown", None, "low_reuse"), ("   ", known, None, "low_reuse"),
+            (known, known, True, "server_miss"), ("unpriced-model", known, False, "model_switch"),
+        ):
+            with self.subTest(previous=previous, current=current), tempfile.TemporaryDirectory() as tmp:
+                rows = []
+                for i, model in enumerate((previous, current), 1):
+                    msg = {"id": str(i), "usage": {"input_tokens": 4096, "output_tokens": 8}}
+                    if model is not None:
+                        msg["model"] = model
+                    rows.append({"type": "assistant", "timestamp": f"2026-01-01T00:00:0{i}Z",
+                                 "message": msg})
+                source = Path(tmp) / "synthetic.jsonl"
+
+                def replay():
+                    source.write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
+                    result, run, _ = export(source, tmp)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    return run
+
+                report = replay()
+                event = report["steps"][1]["cache_event"]
+                self.assertIs(event["same_model"], relation)
+                self.assertEqual(event["type"], kind)
+                self.assertEqual(report["derived"]["cache_events"], {"cold_start": 1, kind: 1})
+                self.assertEqual(event["expected_cached"], 4096)
+                if relation is not None:
+                    continue
+                # A recorded gap or compaction still has independent evidence.
+                rows[1]["timestamp"] = "2026-01-01T02:00:01Z"
+                gap = replay()["steps"][1]["cache_event"]
+                self.assertEqual(gap["type"], "long_gap")
+                self.assertIsNone(gap["same_model"])
+                rows.insert(1, {"type": "system", "subtype": "compact_boundary",
+                                "timestamp": "2026-01-01T00:30:01Z"})
+                compacted = replay()["steps"][1]["cache_event"]
+                self.assertEqual(compacted["type"], "after_compaction")
+                self.assertIsNone(compacted["same_model"])
