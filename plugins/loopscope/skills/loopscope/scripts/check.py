@@ -72,7 +72,12 @@ def numbers_in(value, found):
     if isinstance(value, bool) or value is None:
         return
     if isinstance(value, (int, float)):
-        found.add(float(value))
+        try:
+            found.add(float(value))
+        except OverflowError:
+            # JSON integers can exceed the floating-point evidence domain.
+            # Like non-finite values, they cannot support a numeric claim.
+            return
     elif isinstance(value, str):
         for m in evidence_numbers(value):
             found.add(evidence_number(m)[0])
