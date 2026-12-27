@@ -381,6 +381,10 @@ def playwright_list_only(args):
 
 
 def runs_tests(command):
+    # A trailing shell comment has no effect on the exit status. Remove it
+    # before looking for pipelines or chains, but never discard another line.
+    if "#" in command and "\n" not in command and "\r" not in command:
+        command = before_shell_comment(command)
     # A standalone final 2>&1 joins the output streams without masking the
     # runner's exit status. Leave pipelines, compound redirections and other
     # shell syntax outside this narrow exception.
