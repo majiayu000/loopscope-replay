@@ -64,3 +64,37 @@ class CodexContentEdits(unittest.TestCase):
                 self.assertNotIn("private.txt", json.dumps(edits))
                 for status in ("failed", "declined"):
                     self.assertEqual(self.replay(change, status)[0], [])
+
+    def counts(self, changes):
+        edits, totals = self.replay(changes)
+        return ({e["path"]: (e["added"], e["removed"]) for e in edits},
+                (totals["files_edited"], totals["lines_added"], totals["lines_removed"]))
+
+    def test_missing_content_keeps_only_the_side_known_from_the_action(self):
+        measured = {"visible": {"type": "update", "unified_diff": "@@\n-old\n+new\n+another"}}
+        for kind, pair, total in (("add", (None, 0), (2, None, 1)),
+                                  ("delete", (0, None), (2, 2, None)),
+                                  ("update", (None, None), (2, None, None))):
+            for absent in ({}, {"content": None, "unified_diff": None}):
+                partial = {"partial": {"type": kind, **absent}}
+                for changes in (partial | measured, measured | partial):
+                    with self.subTest(changes=changes):
+                        self.assertEqual(self.counts(changes), ({"partial": pair, "visible": (2, 1)}, total))
+
+    def test_explicit_empty_evidence_is_a_measured_zero(self):
+        counts, total = self.counts({
+            "new": {"type": "add", "content": ""},
+            "old": {"type": "delete", "content": ""},
+            "renamed": {"type": "update", "unified_diff": "", "move_path": "destination"},
+            "empty": {"type": "add", "unified_diff": ""},
+        })
+        self.assertEqual(set(counts.values()), {(0, 0)})
+        self.assertEqual(total, (4, 0, 0))
+
+    def test_missing_move_diff_keeps_destination_without_asserting_zero_lines(self):
+        edits, totals = self.replay({"before": {"type": "update", "move_path": "after"}})
+        edit, = edits
+        self.assertEqual((edit["path"], edit["move_path"], edit["diff"]), ("before", "after", ""))
+        self.assertEqual((edit["added"], edit["removed"]), (None, None))
+        self.assertEqual((totals["files_edited"], totals["lines_added"], totals["lines_removed"]),
+                         (1, None, None))

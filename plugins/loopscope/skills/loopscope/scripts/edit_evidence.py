@@ -71,11 +71,17 @@ def content_rows(content):
 
 def codex_edit(r, path, change):
     kind, diff, content = change.get("type"), change.get("unified_diff"), change.get("content")
-    if not diff and kind in ("add", "delete") and isinstance(content, str):
+    if kind in ("add", "delete") and isinstance(content, str) and not (isinstance(diff, str) and diff):
         # Count literal rows without placing a newly created or deleted file's body in the replay.
         count = content_rows(content)
         return edit_summary(r, path, kind, "", count if kind == "add" else 0, count if kind == "delete" else 0)
-    summary = edit(r, path, kind, diff or "")
+    if isinstance(diff, str):
+        summary = edit(r, path, kind, diff)
+    else:
+        # A path and action alone cannot measure the omitted patch. An add
+        # removes no lines and a deletion adds none; retain those known sides.
+        summary = edit_summary(r, path, kind, "", 0 if kind == "delete" else None,
+                               0 if kind == "add" else None)
     move = change.get("move_path")
     if kind == "update" and isinstance(move, str) and move.strip():
         # A move is one edit; missing/private destinations must not become
