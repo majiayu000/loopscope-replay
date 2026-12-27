@@ -48,6 +48,19 @@ async function test() {
       })
       const replay = await browser.newPage({offline:true})
       try {
+        // An explicit interruption is different from an idle/incomplete snapshot.
+        const interrupted = html.replace(/(<script id="run-data" type="application\/json">)([\s\S]*?)(<\/script>)/,
+          (_, start, json, end) => {
+            const run = JSON.parse(json)
+            assert.equal(run.synthetic, true)
+            Object.assign(run, {status:'aborted', snapshot_at:'2000-01-01T00:00+00:00'})
+            return start + JSON.stringify(run).replace(/</g, '\\u003c') + end
+          })
+        await replay.setContent(interrupted)
+        const banner = replay.locator('#status-banner')
+        assert.ok(await banner.isVisible())
+        assert.match(await banner.innerText(), folder === 'csv-replay-en' ? /last turn was interrupted/ : /最后一轮已中断/)
+        assert.match(await banner.innerText(), /2000-01-01T00:00/)
         await replay.setContent(fixture)
         await replay.locator('#seek').fill('2')
         const unknownEdit = replay.locator('#step .call-h').filter({hasText:'fixture.txt'})

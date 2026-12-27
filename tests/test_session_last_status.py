@@ -33,7 +33,7 @@ class LastStatus(unittest.TestCase):
             return {"type": "event_msg", "payload": {"type": kind}}
 
         with patch.object(sessions, "head_lines", return_value=[]):
-            cases = [("task_complete", True), ("turn_aborted", True),
+            cases = [("task_complete", True), ("turn_aborted", False),
                      ("task_started", False), (None, False)]
             for latest, expected in cases:
                 with self.subTest(latest=latest):
