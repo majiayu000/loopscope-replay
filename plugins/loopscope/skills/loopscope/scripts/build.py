@@ -307,6 +307,28 @@ def make_information_only(args):
     return False
 
 
+# Playwright (Commander) consumes a required value even when it looks like
+# another switch: `--grep --list` runs tests matching the text "--list".
+PLAYWRIGHT_VALUE_OPTIONS = {
+    "-c", "-g", "-G", "-j", "--browser", "--config", "--global-timeout", "--grep", "--grep-invert",
+    "--last-failed-file", "--max-failures", "--output", "--project", "--repeat-each", "--reporter",
+    "--retries", "--run-agents", "--shard", "--test-list", "--test-list-invert", "--timeout",
+    "--trace", "--tsconfig", "--ui-host", "--ui-port", "--update-source-method", "--workers",
+}
+
+
+def playwright_list_only(args):
+    tokens = iter(args)
+    for arg in tokens:
+        if arg == "--":
+            break
+        if arg == "--list":
+            return True
+        if arg in PLAYWRIGHT_VALUE_OPTIONS:
+            next(tokens, None)
+    return False
+
+
 def runs_tests(command):
     # A standalone final 2>&1 joins the output streams without masking the
     # runner's exit status. Leave pipelines, compound redirections and other
@@ -341,7 +363,7 @@ def runs_tests(command):
         if len(help_args) == 1 and help_args[0] in HELP_OPTIONS:
             return False
         if ((runner == "vitest" and direct_args[:1] == ["list"])
-                or (runner == "playwright test" and direct_args == ["--list"])
+                or (runner == "playwright test" and "--list" in direct_args and playwright_list_only(direct_args))
                 or (runner == "jest" and direct_args == ["--listTests"])):
             return False
     if runner == "mvn test" and ("-DskipTests" in args or "-Dmaven.test.skip" in args):
