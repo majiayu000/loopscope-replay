@@ -328,12 +328,17 @@ def runs_tests(command):
                       else HELP_OPTIONS if runner.endswith("unittest")
                       else HELP_OPTIONS | {"--no-run"} if runner.startswith("cargo ") else ())
     args = before_shell_comment(command[match.end("runner"):])
-    # Treat only unambiguous discovery invocations as non-runs. With
+    # Treat only unambiguous help and discovery invocations as non-runs. With
     # Vitest, list is a subcommand and can take filters and output options.
     if runner in {"playwright test", "jest", "vitest"}:
         try:
             direct_args = shlex.split(args)
         except ValueError:
+            return False
+        # A standalone help switch belongs to the runner. The same spelling
+        # after an option or -- may instead be a filter or a forwarded value.
+        help_args = direct_args[1:] if runner == "vitest" and direct_args[:1] == ["run"] else direct_args
+        if len(help_args) == 1 and help_args[0] in HELP_OPTIONS:
             return False
         if ((runner == "vitest" and direct_args[:1] == ["list"])
                 or (runner == "playwright test" and direct_args == ["--list"])
