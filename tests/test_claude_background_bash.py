@@ -1,4 +1,4 @@
-"""A Claude Bash launch receipt is not the background process's exit status."""
+"""A Claude Bash result need not establish a completed command's exit status."""
 import json
 from pathlib import Path
 import re
@@ -37,8 +37,8 @@ class ClaudeBackgroundBash(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         return data, path
 
-    def test_background_retry_has_no_passing_result_in_the_replay(self):
-        data, path = self.export([(True, {}, False), (False, {"backgroundTaskId": "job-2"}, True)])
+    def assert_unconfirmed_retry(self, detail, request_background=False):
+        data, path = self.export([(True, {}, False), (False, detail, request_background)])
         story = self.root / "article.json"
         story.write_text(json.dumps(article(steps={}, phases=[
             {"title": "First run", "steps": [1, 1]},
@@ -56,6 +56,23 @@ class ClaudeBackgroundBash(unittest.TestCase):
         self.assertIsNone(retry["exit_code"])
         self.assertEqual(retry["output"], "Recorded output")
         self.assertEqual(data["derived"]["failed_commands"], 1)
+
+    def test_background_retry_has_no_passing_result_in_the_replay(self):
+        self.assert_unconfirmed_retry({"backgroundTaskId": "job-2"}, request_background=True)
+
+    def test_interrupted_foreground_retry_has_no_passing_result_in_the_replay(self):
+        self.assert_unconfirmed_retry({"interrupted": True})
+
+    def test_interruption_requires_a_boolean_and_preserves_explicit_errors(self):
+        data, _ = self.export([
+            (True, {"interrupted": True}, False),
+            (False, {"interrupted": False}, False),
+            (False, {"interrupted": None}, False),
+            (False, {"interrupted": "false"}, False),
+            (False, {"interrupted": 1}, False),
+        ])
+        self.assertEqual([s["calls"][0]["commands"][0]["exit_code"] for s in data["steps"]],
+                         [1, 0, 0, 0, 0])
 
     def test_only_recorded_background_launches_suppress_success(self):
         data, _ = self.export([

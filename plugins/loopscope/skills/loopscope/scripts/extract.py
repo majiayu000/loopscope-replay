@@ -412,9 +412,10 @@ def claude_tool(r, block, result, structured):
     if name == "Bash":
         cmd = inp.get("command", "")
         background_id = (structured or {}).get("backgroundTaskId")
-        # A successful background launch acknowledges the job, not its eventual exit.
+        # Background receipts and interrupted commands do not establish a successful exit.
         backgrounded = isinstance(background_id, str) and bool(background_id.strip())
-        exit_code = 1 if failed else 0 if result and not backgrounded else None
+        interrupted = (structured or {}).get("interrupted") is True
+        exit_code = 1 if failed else 0 if result and not (backgrounded or interrupted) else None
         call["commands"].append({
             "cmd": r.clean(cmd, "command"), "types": ["unknown"],
             "exit_code": exit_code, "seconds": None,
