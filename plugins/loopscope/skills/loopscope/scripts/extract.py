@@ -220,6 +220,8 @@ def parse_codex(rows, r):
         target["calls"].extend(buffered["calls"])
         target["reasoning_blocks"] += buffered["reasoning_blocks"]
 
+    # Preserve directory equality for test comparisons without exporting the path.
+    command_directories = {}
     awaiting_output, calls_by_id = {}, {}
     current_window, turn_windows = None, {}
     current_turn_id = None
@@ -356,13 +358,17 @@ def parse_codex(rows, r):
             if kind == "CommandExecution":
                 cmd = " && ".join(c.get("cmd", "") for c in item.get("parsed_cmd", [])) or " ".join(item.get("command", []))
                 size, output = codex_command_output(item, r, cmd)
-                owner["commands"].append({
+                cwd = item.get("cwd")
+                command = {
                     "cmd": r.clean(cmd, "command"),
                     "types": sorted({c.get("type", "unknown") for c in item.get("parsed_cmd", [])}),
                     "exit_code": item.get("exit_code"),
                     "seconds": command_seconds(item.get("duration")),
                     "output_chars": size, "output": output,
-                })
+                }
+                if usable_cwd(cwd):
+                    command["cwd_id"] = command_directories.setdefault(cwd, len(command_directories) + 1)
+                owner["commands"].append(command)
             elif kind == "FileChange":
                 # The event is complete even when the patch itself was declined or failed.
                 # Older exports omit the optional patch status.

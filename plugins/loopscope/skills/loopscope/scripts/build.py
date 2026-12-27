@@ -488,7 +488,7 @@ def test_recap(run, classify=None):
                 for m in reversed(call["commands"]):
                     if m["exit_code"] not in (None, 0):
                         if classify(m["cmd"]):
-                            failed = (step["step"], m["cmd"].strip(), m["exit_code"])
+                            failed = (step["step"], m["cmd"].strip(), m["exit_code"], m.get("cwd_id"))
                             break
                         rejected_nonzero += 1
                 if failed is not None:
@@ -514,7 +514,8 @@ def test_recap(run, classify=None):
         before = failed and n < failed[0] and earlier is None
         if not (later or before):
             continue
-        same = failed and m["cmd"].strip() == failed[1]
+        # Missing directory IDs match each other for legacy reports only.
+        same = failed and m["cmd"].strip() == failed[1] and m.get("cwd_id") == failed[3]
         if not ((later and (result is None or same)) or (before and same)):
             continue
         if not classify(m["cmd"]):
