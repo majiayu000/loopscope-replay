@@ -8,6 +8,24 @@ def codex_automated(meta):
             or isinstance(meta.get("source"), dict))
 
 
+def codex_usage_snapshot(row):
+    """A positive token_count snapshot shows usage, but is not a model-call record."""
+    payload = row.get("payload")
+    if row.get("type") != "event_msg" or not isinstance(payload, dict) or payload.get("type") != "token_count":
+        return False
+    info = payload.get("info")
+    if not isinstance(info, dict):
+        return False
+    for field in ("total_token_usage", "last_token_usage"):
+        usage = info.get(field)
+        if isinstance(usage, dict) and any(
+            type(count := usage.get(key)) is int and count > 0
+            for key in ("total_tokens", "input_tokens", "output_tokens", "cached_input_tokens", "reasoning_output_tokens")
+        ):
+            return True
+    return False
+
+
 def claude_sdk_entrypoint(rows):
     """An SDK entrypoint can be recorded independently of the working directory."""
     for row in rows:
