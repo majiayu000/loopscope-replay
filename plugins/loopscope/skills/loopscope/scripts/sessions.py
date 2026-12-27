@@ -20,6 +20,7 @@ from pathlib import Path
 from extract import claude_finished, claude_sdk_entrypoint, codex_automated
 from privacy import SECRET, usable_cwd
 from prompts import as_object, claude_prompt, codex_prompt, codex_response_prompt
+from session_events import codex_usage_snapshot
 
 RUNNING_S = 600
 
@@ -67,20 +68,24 @@ def tail_lines(path, limit=120_000):
 
 
 def count_usage_records(path):
-    n = 0
+    n, snapshot = 0, False
     with open(path, "rb") as f:
         for line in f:
-            # Most lines cannot contain this type. Include Unicode escapes in
-            # the prefilter so equivalent JSON spellings still count.
-            if b'"token_usage_record"' not in line and b"\\u" not in line:
+            # Decode possible exact records and, until accounted for, usage
+            # snapshots. Escapes can spell either tag without its literal bytes.
+            if (b'"token_usage_record"' not in line and b"\\u" not in line
+                    and (n or snapshot or b'"token_count"' not in line)):
                 continue
             try:
                 record = json.loads(line)
             except (ValueError, RecursionError):
                 continue
-            if isinstance(record, dict) and record.get("type") == "token_usage_record":
-                n += 1
-    return n
+            if isinstance(record, dict):
+                if record.get("type") == "token_usage_record":
+                    n += 1
+                elif not n and not snapshot:
+                    snapshot = codex_usage_snapshot(record)
+    return None if snapshot and not n else n
 
 
 def codex_tail_finished(rows):
@@ -272,7 +277,7 @@ def main():
     # Match the JSON interface under inherited ASCII locales as well.
     sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
     for i, r in enumerate(rows, 1):
-        calls = f"{r['calls']} calls" if r["calls"] is not None else ""
+        calls = f"{r['calls']} calls" if r["calls"] is not None else ("calls unknown" if r["agent"] == "codex" else "")
         directory = Path(r["cwd"] or "?")
         label = directory.name or directory.anchor or str(directory)
         print(f"{i:2}. [{r['status']:10}] {r['agent']:6} last {r['last_write']}  {label:20} {calls:>9}  {r['prompt']}")

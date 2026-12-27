@@ -25,7 +25,7 @@ from prompts import (as_object, claude_prompt, codex_prompt, codex_response_prom
                      injected_codex_context, text_of)
 from report_output import require_distinct_output, write_report
 from session_events import (claude_finished, claude_model_response, claude_response_id, claude_sdk_entrypoint,
-                            claude_tool_id, codex_automated, turn_bounds)
+                            claude_tool_id, codex_automated, codex_usage_snapshot, turn_bounds)
 
 # USD per 1M tokens at public list prices, dated snapshot.
 # fresh = uncached input, cached = cache read, write_5m / write_1h = cache writes
@@ -205,6 +205,7 @@ def parse_codex(rows, r):
 
     task, steps, events = None, [], []
     turn_model, turn_numbers, prompts, saw_items = {}, {}, [], False
+    usage_snapshot = False
     pending, open_call = new_step(), None
     awaiting_output, calls_by_id = {}, {}
     current_window, turn_windows = None, {}
@@ -353,6 +354,8 @@ def parse_codex(rows, r):
                 # Named tool calls were already recorded from the script; keep only unnamed ones.
                 if not any(o["type"] not in ("wait", "stdin") for o in open_call["other"]):
                     open_call["other"].append({"type": kind})
+        elif t == "event_msg" and pt == "token_count" and not steps and not usage_snapshot:
+            usage_snapshot = codex_usage_snapshot(x)
         elif t == "token_usage_record":
             u = p["usage"]
             # A usage record can omit the ID already established by the lifecycle.
@@ -372,6 +375,9 @@ def parse_codex(rows, r):
                           "write_5m": 0, "write_1h": 0, "output": u["output_tokens"],
                           "reasoning": u["reasoning_output_tokens"], "cache_reason": None, **pending})
             pending = new_step()
+    if not steps and usage_snapshot:
+        raise SystemExit("Codex token_count snapshots were found without per-call token_usage_record entries. "
+                         "A step-by-step replay cannot be reconstructed from cumulative snapshots.")
     if steps and (pending["messages"] or pending["calls"]):
         steps[-1]["messages"] += pending["messages"]
         steps[-1]["calls"] += pending["calls"]
