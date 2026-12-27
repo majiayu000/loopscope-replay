@@ -1,4 +1,5 @@
 """Shared conversation prompt projection for the session picker and replay."""
+import re
 
 
 def as_object(value):
@@ -13,8 +14,14 @@ def codex_text(content):
                    if isinstance(c, dict) and isinstance(c.get("text"), str))
 
 
-def injected_codex_context(text):
-    return text.lstrip().startswith(("<", "# AGENTS.md")) or "<INSTRUCTIONS>" in text[:500]
+def injected_codex_context(text, *, prompt_event=False):
+    if text.lstrip().startswith(("<", "# AGENTS.md")):
+        return True
+    if prompt_event:
+        # A prompt event can quote the tag in ordinary prose. Ignore the
+        # file-context wrapper, not every mention of its opening marker.
+        return re.match(r"\s*File context:\s*<INSTRUCTIONS>", text[:500]) is not None
+    return "<INSTRUCTIONS>" in text[:500]
 
 
 def codex_response_prompt(row):
@@ -35,7 +42,7 @@ def codex_prompt(x):
         text = codex_text(item.get("content"))
     elif p.get("type") == "user_message" and isinstance(p.get("message"), str):
         text = p["message"]
-    return text if text.strip() and not text.lstrip().startswith(("<", "# AGENTS.md")) else ""
+    return text if text.strip() and not injected_codex_context(text, prompt_event=True) else ""
 
 
 def text_of(content):

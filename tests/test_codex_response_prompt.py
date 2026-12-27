@@ -43,3 +43,17 @@ class CodexResponsePrompt(unittest.TestCase):
     def test_explicit_event_prompt_keeps_precedence(self):
         self.assertEqual(self.select(message("user", {"text": "Response copy"}), prompt("Actual request")),
                          ("Actual request", "Actual request"))
+
+    def test_file_context_events_do_not_replace_the_users_request(self):
+        setup = "File context:\n<INSTRUCTIONS>Use the fixture conventions</INSTRUCTIONS>"
+        for modern in (False, True):
+            with self.subTest(modern=modern):
+                self.assertEqual(self.select(prompt(setup, modern), prompt("Review the chart", False)),
+                                 ("Review the chart", "Review the chart"))
+                self.assertEqual(self.select(prompt(setup, modern)), ("", None))
+
+    def test_real_prompt_events_can_discuss_instruction_tags(self):
+        for text in ("Explain what <INSTRUCTIONS> means.",
+                     "File context: explain this <INSTRUCTIONS> tag in the docs."):
+            with self.subTest(text=text):
+                self.assertEqual(self.select(prompt(text)), (text, text))
