@@ -456,23 +456,23 @@ dialog canvas{width:100%;display:block;margin:16px 0;border-radius:12px}
   const highlights = recap ? recap.points.map(p => steps.findIndex(s => s.step === p.step)) : [];
   const copy = zh ? {
     title:'关键回顾', watch:'只看关键步骤', all:'回到全部步骤', mode:'关键步骤',
-    labels:{earlier:'此前执行', failed:'测试命令失败', edit:'最后改动', repeat:'同一命令复测', different:'其他测试', test:'改动后测试'},
+    labels:{earlier:'此前执行', failed:'测试命令失败', edit:'最后改动', repeat:'同一命令复测', different:'后续测试', test:'改动后测试'},
     states:{
       failed:'测试命令失败，之后没有识别到新的测试命令。',
       unverified:'最后一次改动后，没有识别到新的测试命令。',
       unknown:'测试结果缺失，请查看该步记录。',
-      different:'后来运行了其他测试，没有识别到对原命令的复测。',
+      different:'后续运行了测试，但没有确认在失败及后续改动后复测过原命令。',
       repeat:claude ? '之前报错的测试命令再次运行，工具未报错。' : '之前失败的测试命令再次运行，退出码为 0。',
       test:claude ? '最后一次改动后运行了测试，工具未报错。' : '最后一次改动后运行了测试，退出码为 0。'
     }
   } : {
     title:'Key moments', watch:'Play highlights', all:'All steps', mode:'Highlights',
-    labels:{earlier:'Earlier run', failed:'Test command failed', edit:'Last edit', repeat:'Same command', different:'Other test', test:'Test after edit'},
+    labels:{earlier:'Earlier run', failed:'Test command failed', edit:'Last edit', repeat:'Same command', different:'Later test', test:'Test after edit'},
     states:{
       failed:'A test command failed. No later test command was detected.',
       unverified:'No test command was detected after the last edit.',
       unknown:'A test result is missing. Inspect the step for details.',
-      different:'A different test ran. No matching rerun was found after the failure and any later edits.',
+      different:'A later test ran. No matching rerun was confirmed after the failure and any later edits.',
       repeat:claude ? 'The same test command ran again without a tool error.' : 'The same test command ran again and exited with code 0.',
       test:claude ? 'A test ran after the last edit without a tool error.' : 'A test command exited with code 0 after the last edit.'
     }
