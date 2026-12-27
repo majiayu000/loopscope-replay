@@ -716,11 +716,10 @@ def finish(parsed):
             failed_commands += sum(m["exit_code"] not in (0, None) for m in call["commands"])
             for e in call["edits"]:
                 edited_paths.add(e["path"])
-                if e["added"] is None or e["removed"] is None:
-                    lines_added = lines_removed = None
-                elif lines_added is not None:
-                    lines_added += e["added"]
-                    lines_removed += e["removed"]
+                if lines_added is not None:
+                    lines_added = None if e["added"] is None else lines_added + e["added"]
+                if lines_removed is not None:
+                    lines_removed = None if e["removed"] is None else lines_removed + e["removed"]
     derived = {
         "steps": len(steps),
         "duration_s": round(end - t0, 1) if end is not None else None,
