@@ -223,13 +223,16 @@ def parse_codex(rows, r):
             if p.get("turn_id") is not None:
                 turn_windows[p["turn_id"]] = current_window
         if t == "turn_context":
-            turn_model[p.get("turn_id")] = p.get("model") or model
             if p.get("turn_id") is not None:
                 current_turn_id = p["turn_id"]
                 identified_turns = True
                 if pending_prompt_index is not None:
                     prompt_indices.setdefault(current_turn_id, pending_prompt_index)
                     pending_prompt_index = None
+            # A context row may omit the active turn ID or its model. Only an
+            # observed model updates that turn's pricing and cache evidence.
+            if p.get("model"):
+                turn_model[current_turn_id] = p["model"]
         if t == "event_msg" and pt in ("task_complete", "turn_aborted"):
             if p.get("turn_id") in (None, current_turn_id):
                 current_turn_id = None
