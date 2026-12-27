@@ -705,7 +705,8 @@ __AFTER__
         for (const line of e.diff.split('\n')) diff.append(el('span',{
           class:line.startsWith('+')?'plus':line.startsWith('-')?'minus':'',text:line}));
         box.append(el('div',{class:'call'},el('div',{class:'call-h'},
-          el('span',{class:'k',text:T.edit}),el('span',{text:e.path}),
+          el('span',{class:'k',text:T.edit}),el('span',{text:e.move_path === undefined ? e.path :
+            e.path + ' → ' + (e.move_path ?? (zh ? '目标路径已隐藏' : 'destination hidden'))}),
           el('span',{class:'st',text:e.added == null || e.removed == null ? T.noDiff : '+'+e.added+' −'+e.removed})),diff));
       }
     }

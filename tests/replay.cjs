@@ -24,7 +24,9 @@ async function test() {
         assert.equal(run.synthetic, true)
         run.agent = 'Claude Code'
         run.steps[1].calls.push({tool:'Write', commands:[], other:[], edits:[
-          {path:'fixture.txt', change:'update', added:null, removed:null, diff:''}
+          {path:'fixture.txt', change:'update', added:null, removed:null, diff:''},
+          {path:'old.txt', move_path:'/repo/new.txt', change:'update', added:0, removed:0, diff:''},
+          {path:'private-move.txt', move_path:null, change:'update', added:0, removed:0, diff:''}
         ]})
         Object.assign(run.steps[1], {reasoning_blocks:2, reasoning:23})
         const evidence = {prev_hit_pct:80, next_hit_pct:20, recovered_next:false, same_model:true}
@@ -47,6 +49,10 @@ async function test() {
         const unknownEdit = replay.locator('#step .call-h').filter({hasText:'fixture.txt'})
         assert.equal(await unknownEdit.locator('.st').textContent(),
           folder === 'csv-replay-en' ? 'Diff unavailable' : '未记录差异')
+        const headers = await replay.locator('#step .call-h').allTextContents()
+        assert.ok(headers.some(s => s.includes('old.txt → /repo/new.txt')))
+        const hidden = folder === 'csv-replay-en' ? 'destination hidden' : '目标路径已隐藏'
+        assert.ok(headers.some(s => s.includes('private-move.txt → ' + hidden)))
         await replay.locator('#step details summary').click()
         const reasoning = await replay.locator('#step details .think').textContent()
         assert.equal(reasoning, folder === 'csv-replay-en'
