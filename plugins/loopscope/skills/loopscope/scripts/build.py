@@ -404,6 +404,27 @@ def runs_tests(command):
         else:
             if any(values == {True} for values in skip.values()):
                 return False
+    if runner == "gradle test" and ("-m" in args or "dry-run" in args):
+        # Global -m/--dry-run plans tasks; --test-dry-run simulates this test
+        # task. Only infer that no tests ran for a single unambiguous task.
+        try:
+            tokens = iter(shlex.split(args))
+        except ValueError:
+            return False
+        dry_run = False
+        for arg in tokens:
+            if arg in {"-m", "--dry-run", "--test-dry-run"}:
+                dry_run = True
+            elif arg == "--tests":
+                next(tokens, None)  # The filter is data, never an option.
+            elif arg.startswith("--tests=") or arg in {"--no-daemon", "--rerun-tasks", "--info", "-i",
+                                                       "--quiet", "-q", "--stacktrace", "-s"}:
+                continue
+            else:
+                break  # Another task or an unfamiliar option may change the meaning.
+        else:
+            if dry_run:
+                return False
     if runner == "make test":
         # A planning, touch or information-only invocation is not evidence
         # that the ordinary test recipe ran, regardless of its exit status.
