@@ -31,3 +31,32 @@ class ClaudeCacheFragments(unittest.TestCase):
                     self.assertEqual(replay["derived"]["tokens"]["cache_write"], 4800)
                     cost = (2 * 4 + 10000 * 0.2 + (4000 - hourly) * 5 + hourly * 8 + 300 * 20) / 1e6
                     self.assertAlmostEqual(first["cost_usd"], cost)
+
+    def test_short_lived_detail_preserves_the_rest_of_the_aggregate(self):
+        def export(folder, pieces):
+            rows = [{"type": "assistant", "timestamp": "2026-01-01T00:00:01Z",
+                     "message": {"id": "one-response", "model": "claude-sonnet-4-5",
+                                 "usage": dict(input_tokens=100, output_tokens=10, **piece)}}
+                    for piece in pieces]
+            session = Path(folder) / "synthetic.jsonl"
+            session.write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
+            result, replay, _ = extract(session, folder)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return replay
+
+        aggregate = {"cache_creation_input_tokens": 4000}
+        with tempfile.TemporaryDirectory() as tmp:
+            for short in (0, 1000, 4000):
+                with self.subTest(short=short):
+                    hourly = 4000 - short
+                    complete = {"ephemeral_5m_input_tokens": short, "ephemeral_1h_input_tokens": hourly}
+                    expected = export(tmp, [dict(aggregate, cache_creation=complete)])
+                    self.assertEqual(expected["derived"]["tokens"]["input"], 4100)
+                    self.assertEqual(expected["derived"]["tokens"]["cache_write"], 4000)
+                    self.assertAlmostEqual(expected["steps"][0]["cost_usd"],
+                                           (100 * 3 + short * 3.75 + hourly * 6 + 10 * 15) / 1e6)
+                    for detail in ({"ephemeral_5m_input_tokens": short},
+                                   {"ephemeral_5m_input_tokens": short, "ephemeral_1h_input_tokens": None}):
+                        split = {"cache_creation": detail}
+                        for pieces in ([dict(aggregate, **split)], [aggregate, split], [split, aggregate]):
+                            self.assertEqual(export(tmp, pieces), expected)
