@@ -90,3 +90,28 @@ class CodexTurnPrompts(unittest.TestCase):
             {"type": "image"}, {"text": " \t"},
         ]})
         self.assertEqual(self.prompts(mixed, prompt("Review the graph", False), usage("a")), ["Review the graph"])
+
+    def test_response_only_turns_keep_their_own_request(self):
+        def response(*parts):
+            return row("response_item", type="message", role="user", content=list(parts))
+
+        self.assertEqual(self.prompts(
+            start("a"), response({"text": "File context:\n<INSTRUCTIONS>Fixture policy"}),
+            response({"type": "input_image"}), response({"text": "Review "}, {"text": "the chart"}),
+            response({"text": "Duplicate response copy"}), usage("a"),
+            start("b"), usage("b"), row("event_msg", type="task_complete", turn_id="b"),
+            response({"text": "Unattributed text after completion"}),
+            start("c"), response({"text": "Compare the results"}), usage("c"),
+        ), ["Review the chart", None, "Compare the results"])
+
+    def test_response_fallback_yields_to_either_prompt_event_in_the_same_turn(self):
+        def response(text):
+            return row("response_item", type="message", role="user", content=[{"text": text}])
+
+        for modern in (False, True):
+            with self.subTest(modern=modern):
+                self.assertEqual(self.prompts(
+                    start("a"), response("First copy"), prompt("First event", modern), usage("a"),
+                    start("b"), prompt("Second event", modern), response("Second copy"), usage("b"),
+                    start("c"), response("Only a response copy"), usage("c"),
+                ), ["First event", "Second event", "Only a response copy"])
