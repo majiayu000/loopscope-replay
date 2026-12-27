@@ -328,16 +328,16 @@ def runs_tests(command):
                       else HELP_OPTIONS if runner.endswith("unittest")
                       else HELP_OPTIONS | {"--no-run"} if runner.startswith("cargo ") else ())
     args = before_shell_comment(command[match.end("runner"):])
-    # Direct discovery-only invocations list tests without executing them.
-    # Keep this narrow: combined flags, configuration values, and positional
-    # arguments may have different semantics.
-    if runner in {"playwright test", "jest"}:
+    # Treat only unambiguous discovery invocations as non-runs. With
+    # Vitest, list is a subcommand and can take filters and output options.
+    if runner in {"playwright test", "jest", "vitest"}:
         try:
             direct_args = shlex.split(args)
         except ValueError:
             return False
-        list_option = "--list" if runner == "playwright test" else "--listTests"
-        if direct_args == [list_option]:
+        if ((runner == "vitest" and direct_args[:1] == ["list"])
+                or (runner == "playwright test" and direct_args == ["--list"])
+                or (runner == "jest" and direct_args == ["--listTests"])):
             return False
     if runner == "mvn test" and ("-DskipTests" in args or "-Dmaven.test.skip" in args):
         # Surefire's explicit skip switches do not run tests. Restrict this
