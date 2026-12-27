@@ -23,7 +23,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from build import (article_date, article_language, inline_code_delimiters, is_chinese_language,
-                   require_section_lists, require_titles, widget_problems)
+                   require_section_lists, require_titles, uncertain_items, widget_problems)
 from privacy import require_clean
 
 NUMBER = re.compile(r"(?<![\w.])([+\-−]?)\$?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)"
@@ -84,7 +84,7 @@ def numbers_in(value, found):
             numbers_in(v, found)
 
 
-def texts(article):
+def texts(article, notes):
     """(location, text) pairs for everything a reader sees."""
     for key in ("title", "description", "lede", "player_title", "footer"):
         if article.get(key):
@@ -97,7 +97,7 @@ def texts(article):
                 yield f"{part}[{i}].paragraphs[{j}]", p
     if article.get("headline"):
         yield "headline", article["headline"]
-    for i, u in enumerate(article.get("uncertain") or []):
+    for i, u in enumerate(notes):
         yield f"uncertain[{i}]", u
     for key, text in (article.get("summary") or {}).items():
         yield f"summary.{key}", text
@@ -138,6 +138,7 @@ def main():
     for key, value in summary.items():
         if not isinstance(value, str):
             raise SystemExit(f"summary.{key}: expected text")
+    notes = uncertain_items(article)
     allowed = set()
     numbers_in(run, allowed)
     numbers_in(article_date(article), allowed)
@@ -165,7 +166,7 @@ def main():
     def has_evidence(value, decimals, scientific):
         return supported(value, decimals, allowed, scientific)
 
-    for where, text in texts(article):
+    for where, text in texts(article, notes):
         # The player tooltip is plain text: backticks are visible there.
         prose = text if where == "player_title" else mask_inline_code(text)
         for m in re.finditer(r"\$\d*\.\d{4,}", prose):
@@ -227,11 +228,11 @@ def main():
               ("phases[].title", [ph.get("title", "") for ph in phases], 14),
               ("phases[].body", [ph.get("body", "") for ph in phases], 70),
               ("steps[].title", [n.get("title", "") for n in article.get("steps", {}).values()], 20),
-              ("uncertain[]", article.get("uncertain") or [], 70)]
+              ("uncertain[]", notes, 70)]
     warnings = [f"{name}: {len(t)} chars, over {int(limit * unit)}; trim or move detail down the page: {t[:24]!r}…"
                 for name, texts_, limit in budget for t in texts_ if len(t) > limit * unit]
-    if len(article.get("uncertain") or []) > 5:
-        warnings.append(f"uncertain: {len(article['uncertain'])} items; keep the 5 that change a conclusion")
+    if len(notes) > 5:
+        warnings.append(f"uncertain: {len(notes)} items; keep the 5 that change a conclusion")
     for i, ph in enumerate(phases):
         if "inferred" in ph and not isinstance(ph["inferred"], bool):
             problems.append(f"phases[{i}].inferred: must be true or false")
