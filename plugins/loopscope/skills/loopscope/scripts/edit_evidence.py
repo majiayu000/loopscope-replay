@@ -18,6 +18,10 @@ def preview_lines(lines, head, tail, width, prefix=""):
 
 
 def edit(r, path, change, diff, *, hunk_lines=False):
+    # A confirmed Claude file edit may come without any recorded hunk rows.
+    # Keep the file action, but don't report a measured zero-line change.
+    if hunk_lines and not diff:
+        return edit_summary(r, path, change, "", None, None)
     added = removed = 0
     old_left = new_left = 0
     # Unified diffs use LF delimiters; other Unicode line separators
