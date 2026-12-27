@@ -8,7 +8,7 @@ from test_pipeline import extract
 
 
 class FailedClaudeEdits(unittest.TestCase):
-    def replay(self, name, failed, content="one\ntwo", patch=None):
+    def replay(self, name, failed, content="one\ntwo", patch=None, detail=None):
         target = {"notebook_path" if name == "NotebookEdit" else "file_path": "/Users/alice/proj/file.txt"}
         if name == "Write":
             target["content"] = content
@@ -27,6 +27,8 @@ class FailedClaudeEdits(unittest.TestCase):
                   "is_error": failed}
              ]}, "toolUseResult": {"structuredPatch": patch} if patch is not None else {}},
         ]
+        if detail is not None:
+            rows[-1]["toolUseResult"].update(detail)
         if failed is None:
             rows.pop()  # Interrupted replay: tool request recorded, but no result.
         with tempfile.TemporaryDirectory() as tmp:
@@ -86,7 +88,9 @@ class FailedClaudeEdits(unittest.TestCase):
 
     def test_write_structured_patch_takes_precedence_and_preview_is_redacted(self):
         data = self.replay("Write", False, "++i\n" * 55,
-                           [{"lines": ["@@ -1 +1 @@", "-old", "+new"]}])
+                           [{"lines": ["@@ -1 +1 @@", "-old", "+new"]}],
+                           detail={"type": "create", "filePath": "/Users/alice/proj/file.txt",
+                                   "content": "full body, not the recorded patch"})
         edit = data["steps"][0]["calls"][0]["edits"][0]
         self.assertEqual((edit["added"], edit["removed"]), (1, 1))
         content = "\n".join(["Alice Example"] + ["a" * 200] * 40 + ["last"])
@@ -97,6 +101,27 @@ class FailedClaudeEdits(unittest.TestCase):
         self.assertIn("lines omitted", edit["diff"])
         self.assertIn("+last", edit["diff"])
         self.assertLessEqual(max(map(len, edit["diff"].splitlines())), 160)
+
+    def test_write_creation_uses_recorded_content_including_empty(self):
+        proposed = "proposed one\nproposed two\nproposed three\n"
+        detail = {"type": "create", "filePath": "/Users/alice/proj/file.txt", "userModified": True}
+        for actual, added, preview in (("approved\n", 1, "+approved"), ("", 0, ""),
+                                       ("Alice Example\n", 1, "+<redacted>")):
+            with self.subTest(actual=actual):
+                data = self.replay("Write", False, proposed, patch=[], detail={**detail, "content": actual})
+                edit = data["steps"][0]["calls"][0]["edits"][0]
+                self.assertEqual((edit["added"], edit["removed"], edit["diff"]), (added, 0, preview))
+                self.assertEqual(data["derived"]["lines_added"], added)
+                self.assertNotIn("proposed one", json.dumps(data))
+
+    def test_write_creation_fallback_requires_matching_result_content(self):
+        path = "/Users/alice/proj/file.txt"
+        for detail in ({"type": "create", "filePath": path},
+                       {"type": "create", "filePath": path, "content": None},
+                       {"type": "create", "filePath": "/other.txt", "content": "unrelated"}):
+            with self.subTest(detail=detail):
+                data = self.replay("Write", False, "request", patch=[], detail=detail)
+                self.assertEqual(data["steps"][0]["calls"][0]["edits"][0]["diff"], "+request")
 
     def test_structured_hunk_rows_that_look_like_file_headers_are_changes(self):
         patch = [{"lines": ["--- old", "+++ new", " context"]},

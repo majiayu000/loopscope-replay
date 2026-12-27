@@ -423,7 +423,13 @@ def claude_tool(r, block, result, structured):
         patch = (structured or {}).get("structuredPatch") or []
         diff = "\n".join(l for h in patch for l in h.get("lines", []))
         if not diff and name == "Write":
-            call["edits"].append(write_edit(r, path, inp.get("content") or ""))
+            # A creation can be modified at approval time. Prefer the returned
+            # contents (even an empty file) only when the result names this path.
+            content = inp.get("content") or ""
+            if (structured and structured.get("type") == "create" and structured.get("filePath") == path
+                    and isinstance(structured.get("content"), str)):
+                content = structured["content"]
+            call["edits"].append(write_edit(r, path, content))
         else:
             call["edits"].append(edit(r, path, "create" if name == "Write" else "update", diff,
                                       hunk_lines=True))
