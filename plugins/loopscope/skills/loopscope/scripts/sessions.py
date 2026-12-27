@@ -105,12 +105,35 @@ def codex_tail_finished(rows):
 def codex(path):
     prompt = ""
 
-    def find_prompt(record):
-        nonlocal prompt
-        prompt = codex_prompt(record)
-        return bool(prompt)
+    cwd = turn_id = None
 
-    head = head_lines(path, stop=find_prompt)
+    def opening_metadata(record):
+        nonlocal prompt, cwd, turn_id
+        kind = record.get("type")
+        payload = as_object(record.get("payload"))
+        event = payload.get("type") if kind == "event_msg" else None
+        identity = payload.get("turn_id")
+        if prompt:
+            # Only continue for a directory explicitly tied to the request's
+            # still-open turn. Unrelated context cannot locate this session.
+            if kind == "turn_context" and identity == turn_id and usable_cwd(payload.get("cwd")):
+                cwd = payload["cwd"]
+                return True
+            return event == "task_started" or (
+                event in ("task_complete", "turn_aborted") and identity in (None, turn_id))
+
+        if not cwd and kind in ("session_meta", "turn_context") and usable_cwd(payload.get("cwd")):
+            cwd = payload["cwd"]
+        if event == "task_started" or kind == "turn_context" and identity is not None:
+            turn_id = identity
+        elif event in ("task_complete", "turn_aborted") and identity in (None, turn_id):
+            turn_id = None
+        prompt = codex_prompt(record)
+        if prompt and identity is not None:
+            turn_id = identity
+        return bool(prompt) and (cwd is not None or not isinstance(turn_id, str) or not turn_id.strip())
+
+    head = head_lines(path, stop=opening_metadata)
     if not prompt:
         # Some exports retain the response message but omit its event mirror.
         # Use only the bounded head already read, and prefer an explicit event.
@@ -123,10 +146,8 @@ def codex(path):
     started = meta.get("timestamp")
     if not isinstance(started, str) or not started.strip():
         started = first_timestamp(head)
-    cwd = meta.get("cwd")
-    if not usable_cwd(cwd):
-        cwd = next((value for x in head if x.get("type") == "turn_context"
-                    and usable_cwd(value := as_object(x.get("payload")).get("cwd"))), None)
+    if usable_cwd(meta.get("cwd")):
+        cwd = meta["cwd"]
     return {"agent": "codex", "cwd": cwd, "started": started,
             "prompt": prompt, "calls": None, "finished": finished, "automated": automated}
 
