@@ -18,6 +18,7 @@ import math
 import re
 import sys
 from bisect import bisect_left
+from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 from pathlib import Path
 
@@ -25,7 +26,8 @@ from build import (article_date, article_language, inline_code_delimiters, is_ch
                    require_section_lists, require_titles, widget_problems)
 from privacy import require_clean
 
-NUMBER = re.compile(r"(?<![\w.])([+\-−]?)\$?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?![\w.]*\.\d)")
+NUMBER = re.compile(r"(?<![\w.])([+\-−]?)\$?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)"
+                    r"([eE][+\-−]?\d+)?(?![\w.]*\.\d)")
 JARGON = re.compile(r"(?i)\b(tokens?|cache[ds]?|caching|reasoning|prefix|rollout|run\.json)\b|缓存|推理|前缀|上下文窗口")
 
 
@@ -35,10 +37,23 @@ def evidence_numbers(text):
     return NUMBER.finditer(re.sub(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]", " ", text))
 
 
-def evidence_value(match):
-    sign, magnitude = match.groups()
-    value = float(magnitude.replace(",", ""))
-    return -value if sign in ("-", "−") else value
+def evidence_number(match):
+    """Return the scaled value and the precision of its last written digit."""
+    sign, magnitude, exponent = match.groups()
+    magnitude = magnitude.replace(",", "")
+    if exponent is None:
+        value = float(magnitude)
+        decimals = len(magnitude.partition(".")[2])
+    else:
+        try:
+            number = Decimal(magnitude + exponent.replace("−", "-"))
+        except InvalidOperation:
+            return math.nan, 0
+        value = float(number)
+        if value == 0 and number:
+            return math.nan, 0  # An unrepresentable measurement is not evidence of zero.
+        decimals = -number.as_tuple().exponent
+    return (-value if sign in ("-", "−") else value), decimals
 
 
 def mask_inline_code(text):
@@ -60,7 +75,7 @@ def numbers_in(value, found):
         found.add(float(value))
     elif isinstance(value, str):
         for m in evidence_numbers(value):
-            found.add(evidence_value(m))
+            found.add(evidence_number(m)[0])
     elif isinstance(value, dict):
         for v in value.values():
             numbers_in(v, found)
@@ -96,11 +111,13 @@ def texts(article):
         yield f"labels.{label}", text
 
 
-def supported(x, decimals, allowed):
+def supported(x, decimals, allowed, scientific=False):
     """Check the closest values in the sorted, expanded evidence index."""
     if not math.isfinite(x):
         return False
-    tol = 0.5 * 10 ** -decimals + 1e-9
+    # Preserve plain-decimal rounding; a fixed epsilon would let zero support tiny exponents.
+    half_unit = 0.5 * 10.0 ** min(-decimals, 308)
+    tol = half_unit + (min(1e-9, half_unit * 1e-9) if scientific else 1e-9)
     pos = bisect_left(allowed, x)
     return any(abs(allowed[i] - x) <= tol
                for i in (pos - 1, pos) if 0 <= i < len(allowed))
@@ -145,8 +162,8 @@ def main():
     # The evidence set is now fixed. Repeated displayed quantities often recur
     # in summaries and step notes; cache by value and shown precision.
     @lru_cache(maxsize=1024)
-    def has_evidence(value, decimals):
-        return supported(value, decimals, allowed)
+    def has_evidence(value, decimals, scientific):
+        return supported(value, decimals, allowed, scientific)
 
     for where, text in texts(article):
         # The player tooltip is plain text: backticks are visible there.
@@ -154,11 +171,10 @@ def main():
         for m in re.finditer(r"\$\d*\.\d{4,}", prose):
             problems.append(f"{where}: {m.group(0)!r} is too precise; round money to two or three significant digits")
         for m in evidence_numbers(prose):
-            frac = m.group(2).partition(".")[2]
-            x = evidence_value(m)
-            if not frac and abs(x) <= 20:
+            x, decimals = evidence_number(m)
+            if decimals <= 0 and abs(x) <= 20:
                 continue
-            if not has_evidence(x, len(frac)):
+            if not has_evidence(x, decimals, m.group(3) is not None):
                 start = max(0, m.start() - 20)
                 problems.append(f"{where}: {m.group(0)!r} not found in run.json (…{text[start:m.end() + 20]}…)")
     steps = {str(s["step"]) for s in run["steps"]}
