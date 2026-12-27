@@ -467,13 +467,15 @@ def runs_tests(command):
         except ValueError:
             return False
     if runner in {"npm test", "npm run test"}:
-        # npm's own single informational option does not invoke the test script.
-        # Do not infer behavior for combinations, config values or forwarded flags.
+        # npm's own informational option does not invoke the test script,
+        # even alongside valueless quiet/silent logging flags. Leave other
+        # combinations, config values and forwarded flags ambiguous.
         try:
             npm_args = shlex.split(args)
         except ValueError:
             return False
-        if len(npm_args) == 1 and npm_args[0] in {
+        meaningful = [arg for arg in npm_args if arg not in {"--silent", "-s", "--quiet", "-q"}]
+        if len(meaningful) == 1 and meaningful[0] in {
             "-h", "--help", "-?", "--usage", "--version", "-v", "--versions",
             "--help=true", "--usage=true", "--version=true", "--versions=true",
         }:
