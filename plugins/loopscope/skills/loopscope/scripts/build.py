@@ -211,9 +211,26 @@ GO_VALUE_OPTIONS = {
 }
 
 
+# Standard boolean flags cannot consume the next token. An unfamiliar
+# bare option might be a user-defined test flag that takes a string value.
+GO_BOOL_OPTIONS = {
+    "a", "asan", "benchmem", "buildvcs", "cover", "failfast", "fullpath",
+    "json", "linkshared", "modcacherw", "msan", "race", "short", "trimpath",
+    "v", "work", "x",
+}
+GO_ZERO_COUNT = re.compile(r"[+-]?0(?:(?:[xXbBoO])?_?0(?:_?0)*)?")
+GO_COUNT_INTEGER = re.compile(
+    r"\+?(?:0[bB]_?[01](?:_?[01])*|0[oO]_?[0-7](?:_?[0-7])*|"
+    r"0[xX]_?[0-9a-fA-F](?:_?[0-9a-fA-F])*|0(?:_?[0-7])*|[1-9](?:_?[0-9])*)"
+)
+
+
 def go_information_only(args):
     disabled_execution = set()
     list_pattern = ""
+    zero_count = invalid_count = False
+    count_unambiguous = True
+    bench, fuzz = "", ""
     test_args = False
     tokens = iter(args)
     for arg in tokens:
@@ -230,6 +247,8 @@ def go_information_only(args):
         if name in {"h", "help"} and not equals:
             return True
         if test_args and not name.startswith("test."):
+            if not equals:
+                count_unambiguous = False
             continue
         if name in {"c", "n"} and not test_args:
             # Compile-only and dry-run are independent boolean flags.
@@ -239,9 +258,23 @@ def go_information_only(args):
                 disabled_execution.discard(name)
         elif name in {"list", "test.list"}:
             list_pattern = value if equals else next(tokens, "")
+        elif name in {"count", "test.count"}:
+            count = value if equals else next(tokens, "")
+            zero_count = GO_ZERO_COUNT.fullmatch(count) is not None
+            invalid_count |= not zero_count and GO_COUNT_INTEGER.fullmatch(count) is None
+        elif name in {"bench", "test.bench"}:
+            bench = value if equals else next(tokens, "")
+        elif name in {"fuzz", "test.fuzz"}:
+            fuzz = value if equals else next(tokens, "")
         elif not equals and name.removeprefix("test.") in GO_VALUE_OPTIONS:
             next(tokens, None)
-    return bool(disabled_execution or list_pattern)
+        elif not equals and name.removeprefix("test.") not in GO_BOOL_OPTIONS:
+            count_unambiguous = False
+    # A zero repetition count skips ordinary tests, but the benchmark
+    # runner can still execute a benchmark once. Keep explicit benchmark
+    # and fuzz requests eligible and respect later overrides of each flag.
+    return bool(disabled_execution or list_pattern
+                or (count_unambiguous and (invalid_count or (zero_count and not bench and not fuzz))))
 
 
 def before_shell_comment(args):
@@ -445,7 +478,7 @@ def runs_tests(command):
             "--help=true", "--usage=true", "--version=true", "--versions=true",
         }:
             return False
-    if runner == "go test" and ("-c" in args or "-n" in args or "list" in args or "-h" in args):
+    if runner == "go test" and ("-c" in args or "-n" in args or "list" in args or "-h" in args or "count" in args):
         try:
             if go_information_only(shlex.split(args)):
                 return False
