@@ -840,6 +840,7 @@ def main():
     args = ap.parse_args()
     require_distinct_output(args.out, args.session)
     rows = []
+    codex = False
     with open(args.session, encoding="utf-8-sig") as source:
         for number, line in enumerate(source, 1):
             if not line.strip():
@@ -852,16 +853,19 @@ def main():
             # just as the session picker and Claude parser already do.
             if isinstance(record, dict):
                 rows.append(record)
+                # An exported stream can carry its format marker after the opening events.
+                if not codex and record.get("type") == "session_meta":
+                    codex = True
     if not rows:
         raise SystemExit("session JSONL contains no event objects")
     r = Redactor(args.repo, args.home, args.redact + ([] if args.no_git_identity else git_identity()))
-    # Untagged objects may carry Claude session metadata. Keep them for
-    # Claude, but do not count or parse them as Codex event envelopes.
-    tagged = rows
-    if any("type" not in row for row in rows):
-        tagged = [row for row in rows if "type" in row]
-    codex = any(row["type"] == "session_meta" for row in tagged[:5])
-    parsed = parse_codex(tagged, r) if codex else parse_claude(rows, r)
+    if codex:
+        if any("type" not in row for row in rows):
+            rows = [row for row in rows if "type" in row]
+        parsed = parse_codex(rows, r)
+    else:
+        # Untagged objects may carry Claude session metadata.
+        parsed = parse_claude(rows, r)
     if parsed.get("prompts"):
         parsed["task"] = parsed["prompts"][0]   # what the user said first, not injected context
     run = finish(parsed)
