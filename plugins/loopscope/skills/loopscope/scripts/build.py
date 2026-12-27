@@ -91,6 +91,24 @@ def sections(items):
     return "\n".join(out)
 
 
+def require_section_lists(art):
+    """Reject non-lists before the checker or renderer iterates their characters or keys."""
+    for part in ("before", "after"):
+        items = art.get(part, [])
+        if not isinstance(items, list):
+            raise SystemExit(f"{part}: expected a list of sections")
+        for i, sec in enumerate(items):
+            if not isinstance(sec, dict):
+                raise SystemExit(f"{part}[{i}]: expected a section object")
+            paragraphs = sec.get("paragraphs", [])
+            where = f"{part}[{i}].paragraphs"
+            if not isinstance(paragraphs, list):
+                raise SystemExit(f"{where}: expected a list of paragraphs")
+            for j, paragraph in enumerate(paragraphs):
+                if not isinstance(paragraph, str):
+                    raise SystemExit(f"{where}[{j}]: expected text")
+
+
 def widget_problems(art):
     """Report unsupported or repeated appendix panels before rendering."""
     first = {}
@@ -591,6 +609,7 @@ def main():
     art = json.loads(Path(args.article).read_text(encoding="utf-8-sig"))
     require_clean(run, "run.json")
     require_clean(art, "article.json")
+    require_section_lists(art)
     problems = list(widget_problems(art))
     if problems:
         raise SystemExit("\n".join(problems))

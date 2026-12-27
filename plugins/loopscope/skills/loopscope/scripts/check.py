@@ -22,7 +22,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from build import (article_date, article_language, inline_code_delimiters, is_chinese_language,
-                   require_titles, widget_problems)
+                   require_section_lists, require_titles, widget_problems)
 from privacy import require_clean
 
 NUMBER = re.compile(r"(?<![\w.])([+\-−]?)\$?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?![\w.]*\.\d)")
@@ -111,6 +111,7 @@ def main():
     article = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8-sig"))
     require_clean(run, "run.json")
     require_clean(article, "article.json")
+    require_section_lists(article)
     require_titles(article)
     if not isinstance(article.get("headline", ""), str):
         raise SystemExit("headline: expected text")
