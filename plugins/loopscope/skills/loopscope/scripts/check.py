@@ -112,6 +112,14 @@ def main():
     require_clean(run, "run.json")
     require_clean(article, "article.json")
     require_titles(article)
+    if not isinstance(article.get("headline", ""), str):
+        raise SystemExit("headline: expected text")
+    summary = article.get("summary", {})
+    if not isinstance(summary, dict):
+        raise SystemExit("summary: expected an object with task and result")
+    for key, value in summary.items():
+        if not isinstance(value, str):
+            raise SystemExit(f"summary.{key}: expected text")
     allowed = set()
     numbers_in(run, allowed)
     numbers_in(article_date(article), allowed)
@@ -158,11 +166,10 @@ def main():
         if step not in steps:
             problems.append(f"steps.{step}: no such step in run.json")
     # The story must come first and be readable without knowing how agents bill or cache.
-    if not article.get("headline"):
+    if not article.get("headline", "").strip():
         problems.append("headline: missing; one sentence on what happened and how it ended")
-    summary = article.get("summary") or {}
     for key in ("task", "result"):
-        if not summary.get(key):
+        if not summary.get(key, "").strip():
             problems.append(f"summary.{key}: missing; say in one plain sentence what the agent was asked to do and what came of it")
     phases = article.get("phases", [])
     if not run["steps"]:
