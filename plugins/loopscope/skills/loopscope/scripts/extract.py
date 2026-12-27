@@ -644,8 +644,11 @@ def cache_event(s, prev, nxt, compacted, shared, long_gap, pr):
         "expected_cached": expected,
         "prev_hit_pct": round(100 * prev["cached"] / prev["input"], 1) if prev["input"] else None,
         "next_hit_pct": round(100 * nxt["cached"] / nxt["input"], 1) if nxt and nxt["input"] else None,
-        # An empty or unmeasured next input provides no evidence of cache recovery.
+        # A successor on a different or unidentified model can report hits
+        # without demonstrating recovery for the model that missed.
         "recovered_next": bool(nxt and nxt["input"] > 0
+                               and (s["model"] or "").strip() not in ("", "unknown")
+                               and s["model"] == nxt["model"]
                                and nxt["cached"] >= 0.8 * min(s["input"], nxt["input"])),
         "same_model": s["model"] == prev["model"],
         "extra_cost_usd": extra,

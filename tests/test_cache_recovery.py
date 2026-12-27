@@ -1,5 +1,10 @@
-"""An empty successor cannot establish recovery from a cache miss."""
+"""Only comparable successor measurements support cache recovery."""
+import json
+from pathlib import Path
+import tempfile
 import unittest
+
+from test_pipeline import extract as export
 
 from test_turn_scaling import extract
 
@@ -33,4 +38,29 @@ class CacheRecovery(unittest.TestCase):
                 event = report["steps"][1]["cache_event"]
                 self.assertEqual(event["type"], "server_miss")
                 self.assertEqual(event["next_hit_pct"], expected_rate)
+                self.assertIs(event["recovered_next"], recovered)
+
+    def test_recovery_belongs_to_the_model_that_missed(self):
+        # The next call's measured hit rate is meaningful even when it cannot
+        # establish recovery for the call that missed.
+        for current, successor, recovered in (
+            ("fixture-a", "fixture-b", False), ("fixture-a", None, False),
+            (None, "fixture-b", False), (None, None, False),
+            ("unknown", "unknown", False), ("fixture-a", "fixture-a", True),
+        ):
+            with self.subTest(current=current, successor=successor), tempfile.TemporaryDirectory() as tmp:
+                rows = []
+                for i, (model, cached) in enumerate(((current, 0), (current, 0), (successor, 4096)), 1):
+                    message = {"id": str(i), "usage": {"input_tokens": 4096 - cached,
+                               "cache_read_input_tokens": cached, "output_tokens": 1}}
+                    if model is not None:
+                        message["model"] = model
+                    rows.append({"type": "assistant", "timestamp": f"2026-01-01T00:00:0{i}Z",
+                                 "message": message})
+                log = Path(tmp) / "synthetic.jsonl"
+                log.write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
+                result, run, _ = export(log, tmp)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                event = run["steps"][1]["cache_event"]
+                self.assertEqual(event["next_hit_pct"], 100.0)
                 self.assertIs(event["recovered_next"], recovered)
