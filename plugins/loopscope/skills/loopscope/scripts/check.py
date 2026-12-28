@@ -22,7 +22,7 @@ from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 from pathlib import Path
 
-from build import (article_date, article_language, inline_code_delimiters, is_chinese_language,
+from build import (article_date, article_description, article_language, inline_code_delimiters, is_chinese_language,
                    require_section_lists, require_tags, require_titles, uncertain_items, widget_problems)
 from privacy import require_clean
 
@@ -139,6 +139,7 @@ def main():
     require_section_lists(article)
     require_tags(article)
     require_titles(article)
+    article_description(article)
     if not isinstance(article.get("headline", ""), str):
         raise SystemExit("headline: expected text")
     summary = article.get("summary", {})
