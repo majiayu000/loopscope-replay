@@ -131,6 +131,14 @@ class Redactor:
             sys.exit(f"{where}: possible secret or email. Redact the session by hand first.")
         return text
 
+    def command_fields(self, cmd):
+        """Preserve display text, without inventing equality for hidden arguments."""
+        shown = self.clean(cmd, "command")
+        fields = {"cmd": shown}
+        if shown.strip() != cmd.strip():
+            fields["cmd_redacted"] = True
+        return fields
+
     def personal(self, cmd):
         """True when a command or path touches files under home but outside the repo."""
         return bool(re.search(r"(^|[\s'\"=])~/", self.path(cmd)))
@@ -364,7 +372,7 @@ def parse_codex(rows, r):
                 size, output = codex_command_output(item, r, cmd)
                 cwd = item.get("cwd")
                 command = {
-                    "cmd": r.clean(cmd, "command"),
+                    **r.command_fields(cmd),
                     "types": sorted({c.get("type", "unknown") for c in item.get("parsed_cmd", [])}),
                     "exit_code": item.get("exit_code"),
                     "seconds": command_seconds(item.get("duration")),
@@ -502,7 +510,7 @@ def claude_tool(r, block, result, structured):
         interrupted = (structured or {}).get("interrupted") is True
         exit_code = 1 if failed else 0 if result and not (backgrounded or interrupted) else None
         call["commands"].append({
-            "cmd": r.clean(cmd, "command"), "types": ["unknown"],
+            **r.command_fields(cmd), "types": ["unknown"],
             "exit_code": exit_code, "seconds": None,
             "output_chars": len(out), "output": None if r.personal(cmd) else r.clean(preview(out), "command output"),
         })
