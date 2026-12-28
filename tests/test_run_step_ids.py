@@ -1,0 +1,57 @@
+"""Reject ambiguous replay step numbers before checking or rendering."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from test_pipeline import article, run
+
+
+class RunStepIds(unittest.TestCase):
+    def check_and_build(self, rows, phases, expected=None):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            log, story, output = (root / name for name in ("run.json", "article.json", "page.html"))
+            log.write_text(json.dumps({"agent": "Demo", "synthetic": True, "steps": rows}),
+                           encoding="utf-8")
+            story.write_text(json.dumps(article(
+                steps={}, phases=[{"title": "Check", "steps": pair} for pair in phases],
+            )), encoding="utf-8")
+            output.write_bytes(b"previous replay")
+            checked = run("check.py", log, story)
+            built = run("build.py", log, story, "-o", output)
+            for result in (checked, built):
+                diagnostic = result.stdout + result.stderr
+                self.assertEqual(result.returncode, 0 if expected is None else 1, diagnostic)
+                if expected is not None:
+                    self.assertIn(expected, diagnostic)
+                    self.assertNotIn("Traceback", diagnostic)
+            return output.read_bytes()
+
+    def test_duplicate_id_cannot_link_latest_test_to_an_earlier_row(self):
+        rows = [{"step": 1, "calls": []}, {"step": 2, "calls": []},
+                {"step": 2, "calls": [{"edits": [], "commands": [
+                    {"cmd": "pytest", "exit_code": 0},
+                ]}]}]
+        self.assertEqual(self.check_and_build(rows, [[1, 1], [2, 2]],
+                                              "steps[2].step: duplicate step number 2"),
+                         b"previous replay")
+
+    def test_non_integer_missing_or_non_positive_id_is_diagnosed(self):
+        for value in (True, False, "1", 1.0, None, 0, -1, 2**53):
+            with self.subTest(value=value):
+                self.assertEqual(self.check_and_build([{"step": value, "calls": []}],
+                                     [[1, 1]], "steps[0].step: expected a positive safe integer"),
+                                 b"previous replay")
+        self.assertEqual(self.check_and_build([{"calls": []}],
+                             [[1, 1]], "steps[0].step: expected a positive safe integer"),
+                         b"previous replay")
+
+    def test_valid_ids_keep_existing_empty_single_and_sparse_exports(self):
+        for ids, phases in [([], []), ([1], [[1, 1]]),
+                             ([1, 2, 3], [[1, 1], [2, 3]]),
+                             ([4, 1, 7], [[1, 1], [4, 7]]),
+                             ([2**53 - 1], [[2**53 - 1, 2**53 - 1]])]:
+            with self.subTest(ids=ids):
+                result = self.check_and_build([{"step": n, "calls": []} for n in ids], phases)
+                self.assertIn(b'<html lang="en">', result)
