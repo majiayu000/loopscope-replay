@@ -499,6 +499,31 @@ def runs_tests(command):
         else:
             if dry_run:
                 return False
+    if runner == "rspec" and "--dry-run" in args:
+        # Only an option belonging to RSpec suppresses execution. A filter,
+        # option value or filename after -- may itself be named --dry-run.
+        try:
+            tokens = iter(shlex.split(args))
+        except ValueError:
+            return False
+        # Ruby parses in strict order when this environment flag is set.
+        strict_order = re.search(r"(?:^|\s)POSIXLY_CORRECT=", command[:match.start("runner")])
+        for token in tokens:
+            name, equals, _ = token.partition("=")
+            if token == "--dry-run":
+                return False
+            if name in {"-e", "--example", "-E", "--example-matches", "-f", "--format",
+                        "-o", "--out", "-r", "--require", "-t", "--tag", "-P", "--pattern",
+                        "--exclude-pattern", "--order", "--seed", "--default-path"}:
+                if not equals:
+                    next(tokens, None)
+            elif strict_order and not token.startswith("-"):
+                break  # Later words are filenames rather than RSpec options.
+            elif token.startswith("-") and token not in {
+                "-b", "--backtrace", "-c", "--color", "--colour", "-w", "--warnings",
+                "--only-failures",
+            }:
+                break  # -- or an unfamiliar option: do not infer a dry run.
     if runner == "make test":
         # A planning, touch or information-only invocation is not evidence
         # that the ordinary test recipe ran, regardless of its exit status.
