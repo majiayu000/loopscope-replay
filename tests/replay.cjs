@@ -63,6 +63,15 @@ async function test() {
         assert.match(await banner.innerText(), folder === 'csv-replay-en' ? /last turn was interrupted/ : /最后一轮已中断/)
         assert.match(await banner.innerText(), /2000-01-01T00:00/)
         await replay.setContent(fixture)
+        // A keyboard/screen-reader user must be able to determine the current speed.
+        const speedLabel = folder === 'csv-replay-en' ? 'Change playback speed' : '切换播放速度'
+        const speeds = ['1×', '2×', '0.5×', '1×']
+        for (const [i, value] of speeds.entries()) {
+          const speedControl = replay.getByRole('button', {name: speedLabel + ' · ' + value, exact:true})
+          assert.equal(await speedControl.count(), 1)
+          assert.equal(await speedControl.textContent(), value)
+          if (i < speeds.length - 1) await speedControl.press('Enter')
+        }
         await replay.locator('#seek').fill('2')
         const unknownEdit = replay.locator('#step .call-h').filter({hasText:'fixture.txt'})
         assert.equal(await unknownEdit.locator('.st').textContent(),
