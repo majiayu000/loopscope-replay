@@ -58,6 +58,26 @@ async function test() {
       console.log(width,'px, all 14 calls, EN and ZH, deep links, failure, edit, test, export OK')
     }
     await page.goto(file('index.html'))
+    const terminal = page.locator('#terminal-output')
+    await terminal.focus()
+    await terminal.locator('.loss').first().evaluate(node => {
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      const selection = window.getSelection()
+      selection.removeAllRanges()
+      selection.addRange(range)
+    })
+    assert.match(await page.evaluate(() => window.getSelection().toString()), /AssertionError/)
+    await page.keyboard.press('ArrowRight')
+    assert.equal(await page.innerText('#position'), '09 / 14', 'keep native text selection')
+    await page.evaluate(() => window.getSelection().removeAllRanges())
+    await page.keyboard.press('Shift+ArrowRight')
+    assert.equal(await page.innerText('#position'), '09 / 14', 'keep native selection shortcuts')
+    await page.evaluate(() => window.getSelection().removeAllRanges())
+    await page.keyboard.press('ArrowRight')
+    assert.equal(await page.innerText('#position'), '10 / 14', 'keep unmodified playback shortcuts')
+
+    await page.goto(file('index.html'))
     const downloaded = page.waitForEvent('download')
     await click('a.get')
     const item = await downloaded
