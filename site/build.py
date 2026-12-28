@@ -51,7 +51,7 @@ def checked_sample(folder, output, scratch):
 def highlights(run, article):
     steps = []
     for s in run['steps']:
-        note = article['steps'][str(s['step'])]
+        note = article.get('steps', {}).get(str(s['step']), {})
         kind, command, detail = 'reply', '', '\n'.join(s['messages'])
         for call in s['calls']:
             if call['commands']:
@@ -64,7 +64,7 @@ def highlights(run, article):
             if call['edits']:
                 patch = call['edits'][0]
                 kind, command, detail = 'edit', patch['path'], patch['diff']
-        steps.append(dict(number=s['step'], time=s['t'], title=note['title'], note=note['body'],
+        steps.append(dict(number=s['step'], time=s['t'], title=note.get('title') or f"Step {s['step']}", note=note.get('body', ''),
                           kind=kind, command=command, detail=detail, input=s['input'],
                           output=s['output'], cached=s['cached']))
     positions = {s['number']: i for i, s in enumerate(steps)}
