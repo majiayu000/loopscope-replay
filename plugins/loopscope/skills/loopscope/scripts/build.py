@@ -774,6 +774,13 @@ def require_run_steps(run):
                 code = cmd.get("exit_code", missing) if isinstance(cmd, dict) else missing
                 if code is not None and (type(code) is not int or abs(code) > 2**53 - 1):
                     raise SystemExit(f"{where}.commands[{k}].exit_code: expected a safe integer or null")
+                kinds = cmd.get("types")
+                if kinds is not None:
+                    if not isinstance(kinds, list):
+                        raise SystemExit(f"{where}.commands[{k}].types: expected a list of text labels or null")
+                    for n, kind in enumerate(kinds):
+                        if not isinstance(kind, str):
+                            raise SystemExit(f"{where}.commands[{k}].types[{n}]: expected text")
 
 
 def require_step_notes(art):

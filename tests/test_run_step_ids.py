@@ -147,3 +147,24 @@ class RunStepIds(unittest.TestCase):
             with self.subTest(edits=edits):
                 row = {"step": 1, "calls": [{"commands": [], "edits": edits}]}
                 self.assertEqual(self.check_and_build([row], [[1, 1]], diagnostic), b"previous replay")
+
+    def test_command_types_are_optional_lists_of_text(self):
+        def row(fields):
+            cmd = {"cmd": "pytest", "exit_code": 0, **fields}
+            return {"step": 1, "calls": [{"commands": [cmd]}]}
+
+        where = "steps[0].calls[0].commands[0].types"
+        for value in ("read", "", {}, 1, False):
+            with self.subTest(value=value):
+                self.assertEqual(self.check_and_build([row({"types": value})], [[1, 1]],
+                    where + ": expected a list of text labels or null"), b"previous replay")
+        for value in (None, {}, 1, False):
+            with self.subTest(item=value):
+                self.assertEqual(self.check_and_build([row({"types": ["read", value]})], [[1, 1]],
+                    where + "[1]: expected text"), b"previous replay")
+        for fields in ({}, {"types": None}, {"types": []}, {"types": ["read", "custom"]}):
+            with self.subTest(fields=fields):
+                page = self.check_and_build([row(fields)], [[1, 1]])
+                block = re.search(rb'<script id="run-data" type="application/json">(.*?)</script>', page, re.S)
+                self.assertEqual(json.loads(block[1])["steps"][0]["calls"][0]["commands"][0],
+                                 row(fields)["calls"][0]["commands"][0])
