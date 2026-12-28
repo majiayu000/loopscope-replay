@@ -572,7 +572,8 @@ dialog canvas{width:100%;display:block;margin:16px 0;border-radius:12px}
   }
   function jump(i) {
     go(i);
-    if ($('player').getBoundingClientRect().top < 0) $('player').scrollIntoView();
+    const player = $('player'), top = player.getBoundingClientRect().top;
+    if (top < 0 || top >= window.innerHeight) player.scrollIntoView();
   }
   function wireJump(id, indices, label, explanation) {
     if (!indices.length) return;
