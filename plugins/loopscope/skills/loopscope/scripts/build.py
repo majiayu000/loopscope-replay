@@ -24,6 +24,13 @@ def article_language(article):
     return lang.strip()
 
 
+def article_description(article):
+    value = article.get("description", "")
+    if not isinstance(value, str):
+        raise SystemExit("description: expected text")
+    return value
+
+
 def article_date(article):
     """An undated article is valid; any supplied date must be canonical."""
     if "date" not in article:
@@ -705,7 +712,7 @@ def main():
     head = [f"<title>{html.escape(art['title'])}</title>"]
     if date_text is not None:
         head.append(f'<meta name="date" content="{date_text}">')
-    head.append(f'<meta name="description" content="{html.escape(art.get("description", ""))}">')
+    head.append(f'<meta name="description" content="{html.escape(article_description(art))}">')
     if art.get("tags"):
         head.append(f'<meta name="tags" content="{html.escape(", ".join(art["tags"]))}">')
     if art.get("draft", True):
