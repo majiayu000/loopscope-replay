@@ -405,7 +405,7 @@ __AFTER__
 
   const ctx = document.getElementById('context-bars');
   if (ctx && run.context?.length) {
-    const max = Math.max(...run.context.map(c => c.chars));
+    const max = run.context.reduce((highest, c) => Math.max(highest, c.chars), 0);
     [...run.context].sort((a, b) => b.chars - a.chars).forEach(c => ctx.append(el('div', {class: 'bar-row'},
       el('span', {text: (art.labels || {})[c.label] || c.label}),
       el('div', {class: 'track'}, el('div', {class: 'fill', style: `width:${c.chars / (max || 1) * 100}%`})),
@@ -431,7 +431,7 @@ __AFTER__
     if (s.calls.some(c => c.edits.length)) edits.push(i);
   });
   const wrOf = s => (s.write_5m || 0) + (s.write_1h || 0);
-  const peak = Math.max(1, ...steps.map(s => s.input + s.output));
+  const peak = steps.reduce((highest, s) => Math.max(highest, s.input + s.output), 1);
   $('volume').textContent = fmt(d.tokens.input + d.tokens.output) + ' tokens';
   const stepName = s => L.at + s.step + L.unit;
   const titleOf = s => notes[s.step]?.title || stepName(s);
@@ -584,7 +584,7 @@ __AFTER__
   wireJump('fails', failures, L.fails, L.nextFail);
   wireJump('changes', edits, L.changes, L.nextEdit);
   if (steps.length && steps.every(s => Number.isFinite(s.cost_usd))) {
-    const max = Math.max(...steps.map(s => s.cost_usd));
+    const max = steps.reduce((highest, s) => Math.max(highest, s.cost_usd), -Infinity);
     if (max > 0) wireJump('expensive', [steps.findIndex(s => s.cost_usd === max)], L.peak, L.maxCost);
   }
   if (tests.length) {
