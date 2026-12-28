@@ -110,3 +110,29 @@ class ZeroDuration(unittest.TestCase):
         ])
         self.assertEqual(report["snapshot_at"], "1970-01-01T00:00+00:00")
         self.assertEqual(report["derived"]["duration_s"], 0.0)
+
+    def test_codex_timeline_includes_observations_before_first_recorded_start(self):
+        def row(second, kind, **payload):
+            return {"type": kind, "timestamp": f"2026-01-01T00:00:{second:02d}Z", "payload": payload}
+
+        def usage(second, turn):
+            return row(second, "token_usage_record", turn_id=turn, usage={
+                "input_tokens": 10, "cached_input_tokens": 0, "output_tokens": 2, "reasoning_output_tokens": 0})
+
+        def compact(second):
+            return row(second, "event_msg", type="item_completed", item={"type": "ContextCompaction"})
+
+        for prefix, expected_steps, expected_event, duration in [
+            ([usage(2, "legacy"), compact(4)], [0, 9], (2, 1), 12),
+            ([compact(2), usage(5, "legacy")], [3, 9], (0, 0), 12),
+            ([], [1], None, 4),
+        ]:
+            with self.subTest(expected_steps=expected_steps):
+                report = self.export([row(0, "session_meta"), *prefix,
+                    row(10, "event_msg", type="task_started", turn_id="current", model_context_window=1000),
+                    usage(11, "current"), row(14, "event_msg", type="task_complete", turn_id="current")])
+                self.assertEqual([s["t"] for s in report["steps"]], expected_steps)
+                self.assertEqual([(e["t"], e["after_step"]) for e in report["events"]],
+                                 [expected_event] if expected_event else [])
+                self.assertEqual((report["derived"]["duration_s"], report["derived"]["active_s"]), (duration, 4))
+                self.assertEqual((report["status"], report["context_window"]), ("finished", 1000))
