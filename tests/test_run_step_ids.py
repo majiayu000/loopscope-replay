@@ -74,3 +74,18 @@ class RunStepIds(unittest.TestCase):
                 page = self.check_and_build([first, step(2, {"exit_code": value})], [[1, 1], [2, 2]])
                 recap = json.loads(re.search(rb"const recap = (.+);", page)[1])
                 self.assertEqual((recap["state"], recap["points"][-1]["code"]), (expected, value))
+
+    def test_omitted_calls_match_an_explicit_empty_list(self):
+        for ids, phases in (([1], [[1, 1]]), ([2, 5], [[2, 2], [5, 5]])):
+            with self.subTest(ids=ids):
+                rows = [{"step": n, "input": 40, "messages": []} for n in ids]
+                explicit = [dict(row, calls=[]) for row in rows]
+                self.assertEqual(self.check_and_build(rows, phases),
+                                 self.check_and_build(explicit, phases))
+
+    def test_explicit_invalid_calls_remain_invalid(self):
+        for value in (None, {}, "none"):
+            with self.subTest(value=value):
+                self.assertEqual(self.check_and_build([{"step": 1, "calls": value}], [[1, 1]],
+                                                      "steps[0].calls: expected a list"),
+                                 b"previous replay")
