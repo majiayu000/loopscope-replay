@@ -13,16 +13,14 @@ Usage: python3 check.py RUN.json ARTICLE.json
 5. Text budgets (warnings only): short headline, summary, stage and step titles; at most 5 uncertain items.
 Exits non-zero and lists each problem with its location.
 """
-import json
 import math
 import re
 import sys
 from bisect import bisect_left
 from decimal import Decimal, InvalidOperation
 from functools import lru_cache
-from pathlib import Path
 
-from build import (article_date, article_description, article_language, inline_code_delimiters, is_chinese_language,
+from build import (article_date, article_description, article_language, inline_code_delimiters, is_chinese_language, read_replay_json,
                    require_section_lists, require_step_ids, require_step_notes, require_tags, require_titles, uncertain_items, widget_problems)
 from privacy import require_clean
 
@@ -132,8 +130,8 @@ def supported(x, decimals, allowed):
 
 
 def main():
-    run = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8-sig"))
-    article = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8-sig"))
+    run = read_replay_json(sys.argv[1], "run.json")
+    article = read_replay_json(sys.argv[2], "article.json")
     require_clean(run, "run.json")
     require_clean(article, "article.json")
     require_step_ids(run)
