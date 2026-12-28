@@ -94,8 +94,22 @@ async function test() {
     assert.equal(await page.getAttribute('#toggle','aria-label'),'Play all steps')
     await page.locator('.snippet button').first().click()
     await page.waitForFunction(()=>document.querySelector('#feedback').textContent.length>0)
+    const html = fs.readFileSync(path.join(site,'index.html'),'utf8')
+    await page.setContent(html.replace(/(<script id="demo-data" type="application\/json">)([\s\S]*?)(<\/script>)/,
+      (_,start,json,end) => {
+        const sample = JSON.parse(json)
+        sample.steps[0].kind = 'unknown'
+        sample.steps[1].kind = 'command_failed'
+        return start + JSON.stringify(sample).replaceAll('<','\\u003c') + end
+      }))
+    for (const [i, label, failed] of [[0,'Outcome unknown',false],[1,'Command failed',true],[8,'Test failed',true]]) {
+      const bar = page.locator('#chart button').nth(i)
+      await bar.click()
+      assert.equal(await page.innerText('#kind'),label)
+      assert.equal(await bar.locator('.fail-mark').count(),failed ? 1 : 0)
+    }
     assert.deepEqual(errors,[])
-    console.log('ZIP, playback, copy, no network requests or browser errors OK')
+    console.log('ZIP, playback, copy, command evidence, no network requests or browser errors OK')
   } finally { await browser.close() }
 }
 test().catch(e=>{console.error(e);process.exitCode=1})

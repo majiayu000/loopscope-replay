@@ -57,10 +57,13 @@ def highlights(run, article):
             if call['commands']:
                 cmd = call['commands'][0]
                 command, detail = cmd['cmd'], cmd['output']
-                if cmd['exit_code'] != 0:
-                    kind = 'failed'
+                code = cmd['exit_code']
+                if code is None:
+                    kind = 'unknown'
+                elif code != 0:
+                    kind = 'failed' if player.runs_tests(command) else 'command_failed'
                 else:
-                    kind = 'passed' if player.TEST_CMD.match(command) else 'read'
+                    kind = 'passed' if player.runs_tests(command) else 'read'
             if call['edits']:
                 patch = call['edits'][0]
                 kind, command, detail = 'edit', patch['path'], patch['diff']
