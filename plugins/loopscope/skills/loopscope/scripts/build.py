@@ -660,6 +660,16 @@ def script_json(value):
     return json.dumps(value, ensure_ascii=False).replace("<", "\\u003c")
 
 
+def require_tags(art):
+    """Keep metadata tags as complete text items, never characters or keys."""
+    tags = art.get("tags", [])
+    if not isinstance(tags, list):
+        raise SystemExit("tags: expected a list of tags")
+    for i, tag in enumerate(tags):
+        if not isinstance(tag, str):
+            raise SystemExit(f"tags[{i}]: expected text")
+
+
 def require_titles(art):
     """Do not publish an empty heading or an unnamed stage button."""
     fields = [("title", art.get("title"))]
@@ -684,6 +694,7 @@ def main():
     require_clean(run, "run.json")
     require_clean(art, "article.json")
     require_section_lists(art)
+    require_tags(art)
     problems = list(widget_problems(art))
     if problems:
         raise SystemExit("\n".join(problems))
