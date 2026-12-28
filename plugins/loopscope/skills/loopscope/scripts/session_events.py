@@ -37,10 +37,9 @@ def claude_sdk_entrypoint(rows):
 
 def claude_response_id(row):
     for value in (row["message"].get("id"), row.get("requestId"), row.get("uuid")):
-        # A malformed higher-priority ID must not hide a usable fallback.
-        if isinstance(value, str) and not value.strip():
-            continue
-        if value and not isinstance(value, (dict, list)):
+        # IDs are opaque, nonblank strings. A malformed higher-priority ID
+        # must not hide a usable fallback or alias another response (True == 1).
+        if isinstance(value, str) and value.strip():
             return value
     return None
 
