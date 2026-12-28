@@ -504,9 +504,11 @@ dialog canvas{width:100%;display:block;margin:16px 0;border-radius:12px}
     });
   }
   function showAll() {
+    const leavingModeButton = document.activeElement === $('show-all');
     focused = false;
     stop();
     render();
+    if (leavingModeButton) $('play').focus({preventScroll:true});
   }
   $('show-all').onclick = showAll;
   $('watch').onclick = () => {
