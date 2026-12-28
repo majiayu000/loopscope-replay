@@ -222,7 +222,8 @@ def parse_codex(rows, r):
 
     # Preserve directory equality for test comparisons without exporting the path.
     command_directories = {}
-    awaiting_output, calls_by_id = {}, {}
+    awaiting_output = {"function_call": {}, "custom_tool_call": {}}
+    calls_by_id = {}
     current_window, turn_windows = None, {}
     current_turn_id = None
     identified_turns = False
@@ -310,13 +311,14 @@ def parse_codex(rows, r):
         elif t == "response_item" and pt == "message" and p.get("role") == "assistant":
             activity(row_turn_id)["messages"].append(r.clean(codex_text(p.get("content")), "assistant message"))
         elif t == "response_item" and pt in ("custom_tool_call_output", "function_call_output"):
-            # Parallel calls can finish in either order. Older outputs without an
-            # ID are only attributable when one invocation is outstanding.
+            # Each output envelope names its invocation family. Even a missing
+            # ID can only refer to a call in that family.
+            pending_outputs = awaiting_output[pt.removesuffix("_output")]
             call_id = p.get("call_id")
             if call_id is None:
-                call = awaiting_output.popitem()[1] if len(awaiting_output) == 1 else None
+                call = pending_outputs.popitem()[1] if len(pending_outputs) == 1 else None
             else:
-                call = awaiting_output.pop(call_id, None) if isinstance(call_id, str) else None
+                call = pending_outputs.pop(call_id, None) if isinstance(call_id, str) else None
             if call is None:
                 continue
             text = codex_text(p["output"]) \
@@ -327,7 +329,7 @@ def parse_codex(rows, r):
         elif t == "response_item" and pt in ("custom_tool_call", "function_call"):
             open_calls[row_turn_id] = open_call = new_call(p.get("name"))
             call_id = p.get("call_id")
-            awaiting_output[call_id if isinstance(call_id, str) else object()] = open_call
+            awaiting_output[pt][call_id if isinstance(call_id, str) else object()] = open_call
             if isinstance(call_id, str) and call_id.strip():
                 calls_by_id[call_id] = open_call
             # exec scripts may call tools other than exec_command; keep their names.
