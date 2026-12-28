@@ -758,7 +758,7 @@ dialog canvas{width:100%;display:block;margin:16px 0;border-radius:12px}
   };
   document.addEventListener('keydown', e => {
     if (last < 1 || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || $('export').open ||
-        e.target.closest('input,textarea,select,[contenteditable]')) return;
+        (e.target === seek ? e.key !== 'Escape' : e.target.closest('input,textarea,select,[contenteditable]'))) return;
     if (e.key === 'Escape') return stop();
     // Keep article scrolling and native text selection independent of playback.
     if (e.shiftKey || !e.target.closest('#player,#recap,#test') || window.getSelection()?.isCollapsed === false) return;
