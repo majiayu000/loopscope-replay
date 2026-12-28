@@ -29,6 +29,12 @@ class RunStepIds(unittest.TestCase):
                     self.assertNotIn("Traceback", diagnostic)
             return output.read_bytes()
 
+    def test_steps_field_must_be_a_list_even_when_empty(self):
+        for rows in ({}, "", None, False, 1, {"one": {}}):
+            with self.subTest(rows=rows):
+                self.assertEqual(self.check_and_build(rows, [], "run.json.steps: expected a list"),
+                                 b"previous replay")
+
     def test_duplicate_id_cannot_link_latest_test_to_an_earlier_row(self):
         rows = [{"step": 1, "calls": []}, {"step": 2, "calls": []},
                 {"step": 2, "calls": [{"edits": [], "commands": [

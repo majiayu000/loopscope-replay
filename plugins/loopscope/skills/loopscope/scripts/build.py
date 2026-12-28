@@ -736,6 +736,8 @@ def script_json(value):
 
 
 def require_run_steps(run):
+    if not isinstance(run, dict) or not isinstance(run.get("steps"), list):
+        raise SystemExit("run.json.steps: expected a list")
     seen = set()
     for i, row in enumerate(run["steps"]):
         step = row.get("step") if isinstance(row, dict) else None
