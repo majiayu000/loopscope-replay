@@ -680,7 +680,7 @@ def script_json(value):
     return json.dumps(value, ensure_ascii=False).replace("<", "\\u003c")
 
 
-def require_step_ids(run):
+def require_run_steps(run):
     seen = set()
     for i, row in enumerate(run["steps"]):
         step = row.get("step") if isinstance(row, dict) else None
@@ -689,6 +689,20 @@ def require_step_ids(run):
         if step in seen:
             raise SystemExit(f"steps[{i}].step: duplicate step number {step}")
         seen.add(step)
+        # check.py also accepts a measurements-only step with no calls.
+        calls = row.get("calls", [])
+        if not isinstance(calls, list):
+            raise SystemExit(f"steps[{i}].calls: expected a list")
+        missing = object()
+        for j, call in enumerate(calls):
+            where = f"steps[{i}].calls[{j}]"
+            if not isinstance(call, dict) or not isinstance(call.get("commands"), list):
+                raise SystemExit(f"{where}.commands: expected a list")
+            for k, cmd in enumerate(call["commands"]):
+                # bool compares equal to 0/1 in Python, but not in the JS player.
+                code = cmd.get("exit_code", missing) if isinstance(cmd, dict) else missing
+                if code is not None and (type(code) is not int or abs(code) > 2**53 - 1):
+                    raise SystemExit(f"{where}.commands[{k}].exit_code: expected a safe integer or null")
 
 
 def require_step_notes(art):
@@ -738,7 +752,7 @@ def main():
     art = read_replay_json(args.article, "article.json")
     require_clean(run, "run.json")
     require_clean(art, "article.json")
-    require_step_ids(run)
+    require_run_steps(run)
     require_step_notes(art)
     require_section_lists(art)
     require_tags(art)

@@ -1,5 +1,6 @@
 """Reject ambiguous replay step numbers before checking or rendering."""
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -55,3 +56,21 @@ class RunStepIds(unittest.TestCase):
             with self.subTest(ids=ids):
                 result = self.check_and_build([{"step": n, "calls": []} for n in ids], phases)
                 self.assertIn(b'<html lang="en">', result)
+
+    def test_command_status_cannot_turn_json_false_into_a_passing_retry(self):
+        def step(n, fields):
+            return {"step": n, "calls": [{"edits": [], "commands": [{"cmd": "pytest", **fields}]}]}
+
+        first = step(1, {"exit_code": 1})
+        where = "steps[1].calls[0].commands[0].exit_code: expected a safe integer or null"
+        for fields in [{}, *({"exit_code": v} for v in
+                         (False, True, "0", 0.5, [], {}, -(2**53), 2**53))]:
+            with self.subTest(fields=fields):
+                page = self.check_and_build([first, step(2, fields)], [[1, 1], [2, 2]], where)
+                self.assertEqual(page, b"previous replay")
+
+        for value, expected in ((0, "repeat"), (None, "unknown"), (1, "failed"), (-9, "failed")):
+            with self.subTest(value=value):
+                page = self.check_and_build([first, step(2, {"exit_code": value})], [[1, 1], [2, 2]])
+                recap = json.loads(re.search(rb"const recap = (.+);", page)[1])
+                self.assertEqual((recap["state"], recap["points"][-1]["code"]), (expected, value))

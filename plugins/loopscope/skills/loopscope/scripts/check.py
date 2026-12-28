@@ -21,7 +21,7 @@ from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 
 from build import (article_date, article_description, article_language, inline_code_delimiters, is_chinese_language, read_replay_json,
-                   require_section_lists, require_step_ids, require_step_notes, require_tags, require_titles, uncertain_items, widget_problems)
+                   require_section_lists, require_run_steps, require_step_notes, require_tags, require_titles, uncertain_items, widget_problems)
 from privacy import require_clean
 
 NUMBER = re.compile(r"(?<![\w.])([+\-−]?)\$?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)"
@@ -134,7 +134,7 @@ def main():
     article = read_replay_json(sys.argv[2], "article.json")
     require_clean(run, "run.json")
     require_clean(article, "article.json")
-    require_step_ids(run)
+    require_run_steps(run)
     require_step_notes(article)
     require_section_lists(article)
     require_tags(article)
