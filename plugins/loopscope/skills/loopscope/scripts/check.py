@@ -28,10 +28,17 @@ from privacy import require_clean
 
 NUMBER = re.compile(r"(?<![\w.])([+\-−]?)\$?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)"
                     r"([eE][+\-−]?\d+)?(?![\w.]*\.\d)")
+DECIMAL_DIGIT = re.compile(r"\d")
 JARGON = re.compile(r"(?i)\b(tokens?|cache[ds]?|caching|reasoning|prefix|rollout|run\.json)\b|缓存|推理|前缀|上下文窗口")
 
 
 def evidence_numbers(text):
+    # Every numeric match requires a decimal digit. Most narrative text has
+    # none; avoid both the Han substitution and the full matcher for it.
+    if not DECIMAL_DIGIT.search(text):
+        return iter(())
+    if text.isascii():
+        return NUMBER.finditer(text)
     # Han prose often has no spaces around counts. Keep match offsets intact
     # and retain the existing boundaries for identifiers like Python312.
     return NUMBER.finditer(re.sub(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]", " ", text))
