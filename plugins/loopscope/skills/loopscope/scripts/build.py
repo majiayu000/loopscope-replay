@@ -734,7 +734,7 @@ def require_run_steps(run):
             where = f"steps[{i}].calls[{j}]"
             if not isinstance(call, dict) or not isinstance(call.get("commands"), list):
                 raise SystemExit(f"{where}.commands: expected a list")
-            edits = call.get("edits", [])
+            edits = call.setdefault("edits", [])
             if not isinstance(edits, list):
                 raise SystemExit(f"{where}.edits: expected a list")
             for k, edit in enumerate(edits):

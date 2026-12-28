@@ -123,6 +123,17 @@ class RunStepIds(unittest.TestCase):
                 self.assertEqual(json.loads(block[1])["steps"][0]["calls"][0]["edits"],
                                  [{"path": "demo.py", **fields}])
 
+    def test_omitted_edits_match_an_explicit_empty_list(self):
+        rows = [
+            {"step": 1, "calls": [{"commands": [{"cmd": "pytest", "exit_code": 1}]}]},
+            {"step": 2, "calls": [{"commands": [{"cmd": "pytest", "exit_code": 0}]}]},
+        ]
+        explicit = [{"step": row["step"], "calls": [dict(call, edits=[]) for call in row["calls"]]}
+                    for row in rows]
+        phases = [[1, 1], [2, 2]]
+        self.assertEqual(self.check_and_build(rows, phases),
+                         self.check_and_build(explicit, phases))
+
     def test_imported_edits_require_a_list_of_objects(self):
         for edits, diagnostic in ((None, "steps[0].calls[0].edits: expected a list"),
                                   ({}, "steps[0].calls[0].edits: expected a list"),
