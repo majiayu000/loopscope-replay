@@ -667,6 +667,17 @@ def script_json(value):
     return json.dumps(value, ensure_ascii=False).replace("<", "\\u003c")
 
 
+def require_step_ids(run):
+    seen = set()
+    for i, row in enumerate(run["steps"]):
+        step = row.get("step") if isinstance(row, dict) else None
+        if type(step) is not int or not 1 <= step <= 2**53 - 1:
+            raise SystemExit(f"steps[{i}].step: expected a positive safe integer")
+        if step in seen:
+            raise SystemExit(f"steps[{i}].step: duplicate step number {step}")
+        seen.add(step)
+
+
 def require_tags(art):
     """Keep metadata tags as complete text items, never characters or keys."""
     tags = art.get("tags", [])
@@ -700,6 +711,7 @@ def main():
     art = json.loads(Path(args.article).read_text(encoding="utf-8-sig"))
     require_clean(run, "run.json")
     require_clean(art, "article.json")
+    require_step_ids(run)
     require_section_lists(art)
     require_tags(art)
     problems = list(widget_problems(art))
