@@ -120,7 +120,8 @@
   $('back').onclick = () => select(index-1);
   $('forward').onclick = () => select(index+1);
   $('demo').addEventListener('keydown',e=>{
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.defaultPrevented || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey ||
+        window.getSelection()?.isCollapsed === false) return;
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault();
       select(index+(e.key==='ArrowLeft'?-1:1));
