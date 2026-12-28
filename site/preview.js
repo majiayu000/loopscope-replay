@@ -3,8 +3,8 @@
   const {steps, highlights} = JSON.parse($('demo-data').textContent);
   const last = steps.length - 1;
   const pad = n => String(n).padStart(2,'0');
-  const colors = {failed:'#ff9994', edit:'#b2acff', passed:'#74dfc0', read:'#99c5ff', reply:'#c7caff'};
-  const names = {failed:'Test failed', edit:'File edited', passed:'Command succeeded', read:'Inspect', reply:'Agent reply'};
+  const colors = {failed:'#ff9994', command_failed:'#ff9994', unknown:'#c7caff', edit:'#b2acff', passed:'#74dfc0', read:'#99c5ff', reply:'#c7caff'};
+  const names = {failed:'Test failed', command_failed:'Command failed', unknown:'Outcome unknown', edit:'File edited', passed:'Command succeeded', read:'Inspect', reply:'Agent reply'};
   const peak = Math.max(...steps.map(s => s.input + s.output));
   let index = highlights.find(i => steps[i].kind === 'failed') ?? 0;
   let timer = null, speed = 1, highlightsOnly = false;
@@ -18,7 +18,7 @@
     b.title = 'Step ' + s.number + ' · ' + s.title;
     b.setAttribute('aria-label', b.title);
     const v = document.createElement('span');
-    v.className = 'volume' + (s.kind === 'failed' ? ' fail-mark' : '');
+    v.className = 'volume' + (['failed','command_failed'].includes(s.kind) ? ' fail-mark' : '');
     v.style.height = 80 * (s.input+s.output)/peak + '%';
     for (const [tag, amount] of [['i',s.output], ['b',s.input-s.cached]]) {
       const part = document.createElement(tag);
@@ -32,7 +32,7 @@
   });
   const points = highlights.map(i => {
     const s = steps[i], b = document.createElement('button');
-    b.style.setProperty('--signal',({failed:'#e15752',edit:'#5851ea',passed:'#138466'})[s.kind]);
+    b.style.setProperty('--signal',({failed:'#e15752',command_failed:'#e15752',unknown:'#777a9b',edit:'#5851ea',passed:'#138466',read:'#5276a8',reply:'#777a9b'})[s.kind]);
     for (const [tag,text] of [['span','STEP ' + pad(s.number)],['b',s.title],['p',s.note]]) {
       const child = document.createElement(tag);
       child.textContent = text;
