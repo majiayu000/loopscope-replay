@@ -6,6 +6,7 @@ Usage: python3 build.py RUN.json ARTICLE.json -o index.html
 import argparse
 import html
 import json
+import math
 import re
 import shlex
 from bisect import bisect_left, bisect_right
@@ -15,6 +16,18 @@ from pathlib import Path
 
 ASSET = Path(__file__).resolve().parent.parent / "assets" / "player.html"
 WIDGETS = {"context": '<div class="bars" id="context-bars"></div>', "costs": '<table id="cost-table"></table>'}
+
+
+def read_replay_json(path, source):
+    """Keep Python-only numeric constants out of the offline player's JSON."""
+    def finite_number(token):
+        number = float(token)
+        if not math.isfinite(number):
+            raise SystemExit(f"{source}: expected a finite JSON number")
+        return number
+
+    return json.loads(Path(path).read_text(encoding="utf-8-sig"),
+                      parse_float=finite_number, parse_constant=finite_number)
 
 
 def article_language(article):
@@ -721,8 +734,8 @@ def main():
     ap.add_argument("-o", "--out", required=True)
     args = ap.parse_args()
     require_distinct_output(args.out, args.run, args.article)
-    run = json.loads(Path(args.run).read_text(encoding="utf-8-sig"))
-    art = json.loads(Path(args.article).read_text(encoding="utf-8-sig"))
+    run = read_replay_json(args.run, "run.json")
+    art = read_replay_json(args.article, "article.json")
     require_clean(run, "run.json")
     require_clean(art, "article.json")
     require_step_ids(run)
