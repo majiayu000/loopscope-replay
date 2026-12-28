@@ -52,6 +52,32 @@ async function test() {
       })
       const replay = await browser.newPage({offline:true})
       try {
+        if (folder === 'csv-replay-en') {
+          // Exercise all three aggregate paths without allocating a six-figure SVG.
+          // A small synthetic argument cap stands in for the engine's native limit.
+          const capped = html.replace(/(<script id="run-data"[^>]*>)([\s\S]*?)(<\/script>)/,
+            (_, start, json, end) => {
+              const run = JSON.parse(json)
+              assert.equal(run.synthetic, true)
+              assert.ok(run.steps.length > 8)
+              run.context = Array.from({length:12}, (_, i) => ({label:'row ' + i, chars:i + 1}))
+              run.steps.forEach((s, i) => { s.cost_usd = i === 5 ? 2 : 1 })
+              return '<div id="context-bars"></div>' + start + JSON.stringify(run).replace(/</g, '\\u003c') + end
+            }).replace('<script>\n(() => {', `<script>
+(() => {
+  const Math = Object.create(globalThis.Math);
+  Math.max = (...args) => {
+    if (args.length > 8) throw new RangeError('synthetic argument cap');
+    return globalThis.Math.max(...args);
+  };`)
+          await replay.setContent(capped)
+          assert.equal(await replay.locator('#context-bars .fill').first().evaluate(n => n.style.width), '100%')
+          assert.equal(await replay.locator('#seek').inputValue(), '1')
+          await replay.locator('#next').click({timeout:4000})
+          assert.equal(await replay.locator('#seek').inputValue(), '2')
+          await replay.locator('#expensive').click({timeout:4000})
+          assert.equal(await replay.locator('#seek').inputValue(), '6')
+        }
         // An explicit interruption is different from an idle/incomplete snapshot.
         const interrupted = html.replace(/(<script id="run-data" type="application\/json">)([\s\S]*?)(<\/script>)/,
           (_, start, json, end) => {
