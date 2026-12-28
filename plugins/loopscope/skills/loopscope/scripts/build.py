@@ -678,6 +678,20 @@ def require_step_ids(run):
         seen.add(step)
 
 
+def require_step_notes(art):
+    """The player indexes annotations by recorded step number, never list position."""
+    notes = art.get("steps", {})
+    if not isinstance(notes, dict):
+        raise SystemExit("article.steps: expected an object keyed by step number")
+    for number, note in notes.items():
+        where = f"article.steps.{number}"
+        if not isinstance(note, dict):
+            raise SystemExit(f"{where}: expected a step note object")
+        for field in ("title", "body"):
+            if field in note and not isinstance(note[field], str):
+                raise SystemExit(f"{where}.{field}: expected text")
+
+
 def require_tags(art):
     """Keep metadata tags as complete text items, never characters or keys."""
     tags = art.get("tags", [])
@@ -712,6 +726,7 @@ def main():
     require_clean(run, "run.json")
     require_clean(art, "article.json")
     require_step_ids(run)
+    require_step_notes(art)
     require_section_lists(art)
     require_tags(art)
     problems = list(widget_problems(art))
