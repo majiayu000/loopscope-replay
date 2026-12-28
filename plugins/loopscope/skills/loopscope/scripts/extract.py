@@ -413,6 +413,13 @@ def parse_codex(rows, r):
     if not steps and usage_snapshot:
         raise SystemExit("Codex token_count snapshots were found without per-call token_usage_record entries. "
                          "A step-by-step replay cannot be reconstructed from cumulative snapshots.")
+    # A metadata-only or interrupted request can genuinely have no recorded
+    # calls. Recorded response activity without any measured step is different.
+    if not steps and any(buf["calls"] or buf["reasoning_blocks"] or
+                         any(msg.strip() for msg in buf["messages"])
+                         for buf in pending.values()):
+        raise SystemExit("Codex response activity was found without per-call token_usage_record entries. "
+                         "A step-by-step replay cannot be reconstructed without measured calls.")
     omitted = False
     for turn_id, buffered in pending.items():
         target = last_steps.get(turn_id)
