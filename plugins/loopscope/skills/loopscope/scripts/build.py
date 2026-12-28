@@ -707,7 +707,7 @@ def require_run_steps(run):
             raise SystemExit(f"steps[{i}].step: duplicate step number {step}")
         seen.add(step)
         # check.py also accepts a measurements-only step with no calls.
-        calls = row.get("calls", [])
+        calls = row.setdefault("calls", [])
         if not isinstance(calls, list):
             raise SystemExit(f"steps[{i}].calls: expected a list")
         missing = object()
