@@ -18,6 +18,20 @@ ASSET = Path(__file__).resolve().parent.parent / "assets" / "player.html"
 WIDGETS = {"context": '<div class="bars" id="context-bars"></div>', "costs": '<table id="cost-table"></table>'}
 
 
+_SURROGATE = re.compile(r"[\ud800-\udfff]")
+
+
+def has_unpaired_surrogate(value):
+    if isinstance(value, str):
+        return not value.isascii() and _SURROGATE.search(value) is not None
+    if isinstance(value, dict):
+        return any(has_unpaired_surrogate(k) or has_unpaired_surrogate(v)
+                   for k, v in value.items())
+    if isinstance(value, list):
+        return any(has_unpaired_surrogate(v) for v in value)
+    return False
+
+
 def read_replay_json(path, source):
     """Keep Python-only numeric constants out of the offline player's JSON."""
     def finite_number(token):
@@ -26,8 +40,11 @@ def read_replay_json(path, source):
             raise SystemExit(f"{source}: expected a finite JSON number")
         return number
 
-    return json.loads(Path(path).read_text(encoding="utf-8-sig"),
+    data = json.loads(Path(path).read_text(encoding="utf-8-sig"),
                       parse_float=finite_number, parse_constant=finite_number)
+    if has_unpaired_surrogate(data):
+        raise SystemExit(f"{source}: expected valid Unicode text, found an unpaired surrogate")
+    return data
 
 
 def article_language(article):
