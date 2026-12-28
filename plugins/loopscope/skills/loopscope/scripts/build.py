@@ -426,7 +426,7 @@ def runs_tests(command):
             return False
         if ((runner == "vitest" and direct_args[:1] == ["list"])
                 or (runner == "playwright test" and "--list" in direct_args and playwright_list_only(direct_args))
-                or (runner == "jest" and direct_args == ["--listTests"])):
+                or (runner == "jest" and direct_args in (["--listTests"], ["--showConfig"]))):
             return False
     if runner == "mvn test" and ("-DskipTests" in args or "-Dmaven.test.skip" in args):
         # Surefire's explicit skip switches do not run tests. Restrict this

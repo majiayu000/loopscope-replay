@@ -17,9 +17,16 @@ class JavascriptRunnerHelp(unittest.TestCase):
                     self.assertFalse(build.runs_tests(f"{runner} {flag}"))
         self.assertFalse(build.runs_tests("cd web && CI=1 ./node_modules/.bin/jest '--help' # usage"))
 
+    def test_jest_show_config_is_not_a_test_execution(self):
+        for command in ("jest --showConfig", "cd web && CI=1 ./node_modules/.bin/jest '--showConfig' # config",
+                        "jest --showConfig 2>&1"):
+            with self.subTest(command=command):
+                self.assertFalse(build.runs_tests(command))
+
     def test_filters_and_forwarded_words_are_not_help_switches(self):
         for command in ("vitest run help.spec.ts", "jest -- --help", "playwright test --grep=help",
-                        "jest parser.spec.js # --help", "vitest -t 'show --help'"):
+                        "jest parser.spec.js # --help", "vitest -t 'show --help'",
+                        "jest -- --showConfig", "jest --showSeed", "jest -t 'show --showConfig'"):
             with self.subTest(command=command):
                 self.assertTrue(build.runs_tests(command))
 
@@ -30,10 +37,10 @@ class JavascriptRunnerHelp(unittest.TestCase):
             return {"step": n, "calls": [{"edits": edits, "commands": commands}]}
 
         steps = [step(1), step(2, "vitest --help"), step(3, "jest --help", 1),
-                 step(4, "playwright test --help")]
+                 step(4, "playwright test --help"), step(5, "jest --showConfig")]
         with tempfile.TemporaryDirectory() as tmp:
             report, article, output = (Path(tmp) / name for name in ("run.json", "article.json", "page.html"))
-            for actual, tests, state in (([], [], "unverified"), ([step(5, "vitest run")], [[5, 0]], "test")):
+            for actual, tests, state in (([], [], "unverified"), ([step(6, "vitest run")], [[6, 0]], "test")):
                 with self.subTest(state=state):
                     rows = steps + actual
                     report.write_text(json.dumps({"agent": "Example", "steps": rows}), encoding="utf-8")
