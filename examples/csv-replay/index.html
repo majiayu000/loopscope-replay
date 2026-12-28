@@ -751,9 +751,15 @@ dialog canvas{width:100%;display:block;margin:16px 0;border-radius:12px}
   $('prev').onclick = () => move(-1);
   $('next').onclick = () => move(1);
   $('play').onclick = toggle;
+  function paintSpeed() {
+    const button = $('speed');
+    button.textContent = speed + '×';
+    button.setAttribute('aria-label', L.speed + ' · ' + button.textContent);
+  }
+  paintSpeed();
   $('speed').onclick = () => {
     speed = speed === 1 ? 2 : speed === 2 ? .5 : 1;
-    $('speed').textContent = speed + '×';
+    paintSpeed();
     if (timer) schedule();
   };
   document.addEventListener('keydown', e => {
