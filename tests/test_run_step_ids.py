@@ -89,3 +89,21 @@ class RunStepIds(unittest.TestCase):
                 self.assertEqual(self.check_and_build([{"step": 1, "calls": value}], [[1, 1]],
                                                       "steps[0].calls: expected a list"),
                                  b"previous replay")
+
+    def test_imported_messages_are_lists_of_text(self):
+        for value, diagnostic in ((None, "steps[0].messages: expected a list"),
+                                  ("OK", "steps[0].messages: expected a list"),
+                                  (["first", None], "steps[0].messages[1]: expected text")):
+            with self.subTest(value=value):
+                self.assertEqual(self.check_and_build([{"step": 1, "messages": value}], [[1, 1]],
+                                                      diagnostic), b"previous replay")
+        row = {"step": 1}
+        for fields in ({}, {"messages": []}, {"messages": ["first", "second"]}):
+            with self.subTest(fields=fields):
+                valid = self.check_and_build([dict(row, **fields)], [[1, 1]])
+                block = re.search(rb'<script id="run-data" type="application/json">(.*?)</script>', valid, re.S)
+                embedded = json.loads(block[1])["steps"][0]
+                if "messages" in fields:
+                    self.assertEqual(embedded["messages"], fields["messages"])
+                else:
+                    self.assertNotIn("messages", embedded)

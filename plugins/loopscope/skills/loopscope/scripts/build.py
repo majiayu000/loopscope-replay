@@ -719,6 +719,12 @@ def require_run_steps(run):
         if step in seen:
             raise SystemExit(f"steps[{i}].step: duplicate step number {step}")
         seen.add(step)
+        messages = row.get("messages", [])
+        if not isinstance(messages, list):
+            raise SystemExit(f"steps[{i}].messages: expected a list of text messages")
+        for j, message in enumerate(messages):
+            if not isinstance(message, str):
+                raise SystemExit(f"steps[{i}].messages[{j}]: expected text")
         # check.py also accepts a measurements-only step with no calls.
         calls = row.setdefault("calls", [])
         if not isinstance(calls, list):
