@@ -98,8 +98,12 @@ class RunStepIds(unittest.TestCase):
                 self.assertEqual(self.check_and_build([{"step": 1, "messages": value}], [[1, 1]],
                                                       diagnostic), b"previous replay")
         row = {"step": 1}
-        missing = self.check_and_build([row], [[1, 1]])
-        self.assertEqual(missing, self.check_and_build([dict(row, messages=[])], [[1, 1]]))
-        valid = self.check_and_build([dict(row, messages=["first", "second"])], [[1, 1]])
-        block = re.search(rb'<script id="run-data" type="application/json">(.*?)</script>', valid, re.S)
-        self.assertEqual(json.loads(block[1])["steps"][0]["messages"], ["first", "second"])
+        for fields in ({}, {"messages": []}, {"messages": ["first", "second"]}):
+            with self.subTest(fields=fields):
+                valid = self.check_and_build([dict(row, **fields)], [[1, 1]])
+                block = re.search(rb'<script id="run-data" type="application/json">(.*?)</script>', valid, re.S)
+                embedded = json.loads(block[1])["steps"][0]
+                if "messages" in fields:
+                    self.assertEqual(embedded["messages"], fields["messages"])
+                else:
+                    self.assertNotIn("messages", embedded)

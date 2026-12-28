@@ -23,6 +23,8 @@ async function test() {
         const run = JSON.parse(json)
         assert.equal(run.synthetic, true)
         run.agent = 'Claude Code'
+        delete run.steps[1].messages
+        run.steps[2].messages = ['first synthetic reply', 'second synthetic reply']
         run.steps[1].calls.push({tool:'Write', commands:[], other:[], edits:[
           {path:'fixture.txt', change:'update', added:null, removed:null, diff:''},
           {path:'empty.marker', change:'add', added:0, removed:0, diff:''},
@@ -73,6 +75,8 @@ async function test() {
           if (i < speeds.length - 1) await speedControl.press('Enter')
         }
         await replay.locator('#seek').fill('2')
+        assert.equal(await replay.locator('#step .say:not(.you)').count(), 0)
+        assert.equal(await replay.locator('#step details').count(), 1, 'missing messages must not stop rendering')
         const unknownEdit = replay.locator('#step .call-h').filter({hasText:'fixture.txt'})
         assert.equal(await unknownEdit.locator('.st').textContent(),
           folder === 'csv-replay-en' ? 'Diff unavailable' : '未记录差异')
@@ -98,6 +102,10 @@ async function test() {
         assert.match(await event.innerText(), /3661/)
         assert.doesNotMatch(await event.innerText(), /OpenAI/)
         await replay.locator('#seek').fill('3')
+        const replies = await replay.locator('#step .say:not(.you)').allTextContents()
+        assert.equal(replies.length, 2)
+        assert.match(replies[0], /first synthetic reply$/)
+        assert.match(replies[1], /second synthetic reply$/)
         assert.ok(await event.isVisible())
         assert.equal(await event.locator('b').textContent(), '⚠ ' + missTitle)
         assert.match(await event.innerText(), /fixture-reason/)

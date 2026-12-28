@@ -722,7 +722,7 @@ dialog canvas{width:100%;display:block;margin:16px 0;border-radius:12px}
           el('span',{class:'st',text:e.added == null || e.removed == null ? T.noDiff : '+'+e.added+' −'+e.removed})),diff));
       }
     }
-    for (const m of s.messages) box.append(el('div', {class:'say'}, el('small',{text:T.says}),m));
+    for (const m of (s.messages === undefined ? [] : s.messages)) box.append(el('div', {class:'say'}, el('small',{text:T.says}),m));
     const meta = [L.metrics, T.input+' '+fmt(s.input), T.output+' '+fmt(s.output)];
     if (s.cost_usd != null) meta.push('≈ '+usd(s.cost_usd));
     const usage = el('details',{},el('summary',{text:meta.join(' · ')}));
