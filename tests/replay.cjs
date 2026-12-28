@@ -27,6 +27,7 @@ async function test() {
         run.steps[2].messages = ['first synthetic reply', 'second synthetic reply']
         run.steps[1].calls.push({tool:'Write', commands:[], other:[], edits:[
           {path:'fixture.txt', change:'update', added:null, removed:null, diff:''},
+          {path:'path-only.marker'},
           {path:'empty.marker', change:'add', added:0, removed:0, diff:''},
           {path:'empty.marker', change:'delete', added:0, removed:0, diff:''},
           {path:'claude.marker', change:'create', added:null, removed:null, diff:''},
@@ -80,6 +81,10 @@ async function test() {
         const unknownEdit = replay.locator('#step .call-h').filter({hasText:'fixture.txt'})
         assert.equal(await unknownEdit.locator('.st').textContent(),
           folder === 'csv-replay-en' ? 'Diff unavailable' : '未记录差异')
+        const pathOnly = replay.locator('#step .call').filter({hasText:'path-only.marker'})
+        assert.equal(await pathOnly.count(), 1)
+        assert.equal(await pathOnly.locator('.diff').textContent(), '')
+        assert.equal(await pathOnly.locator('.st').textContent(), folder === 'csv-replay-en' ? 'Diff unavailable' : '未记录差异')
         const labels = path => replay.locator('#step .call-h').filter({hasText:path}).locator('.k').allTextContents()
         const englishCard = folder === 'csv-replay-en'
         assert.deepEqual(await labels('empty.marker'), englishCard ? ['File created','File deleted'] : ['创建文件','删除文件'])

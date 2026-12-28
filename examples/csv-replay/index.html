@@ -714,7 +714,7 @@ dialog canvas{width:100%;display:block;margin:16px 0;border-radius:12px}
         const action = e.change === 'add' || e.change === 'create' ? T.created :
           e.change === 'delete' ? T.deleted : T.edit;
         const diff = el('pre',{class:'diff'});
-        for (const line of e.diff.split('\n')) diff.append(el('span',{
+        for (const line of (e.diff ?? '').split('\n')) diff.append(el('span',{
           class:line.startsWith('+')?'plus':line.startsWith('-')?'minus':'',text:line}));
         box.append(el('div',{class:'call'},el('div',{class:'call-h'},
           el('span',{class:'k',text:action}),el('span',{text:e.move_path === undefined ? e.path :

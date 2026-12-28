@@ -107,3 +107,26 @@ class RunStepIds(unittest.TestCase):
                     self.assertEqual(embedded["messages"], fields["messages"])
                 else:
                     self.assertNotIn("messages", embedded)
+
+    def test_optional_edit_diff_preserves_path_only_replay(self):
+        def row(fields):
+            return {"step": 1, "calls": [{"commands": [], "edits": [{"path": "demo.py", **fields}]}]}
+
+        for value in (None, [], {}, False, 1):
+            with self.subTest(value=value):
+                self.assertEqual(self.check_and_build([row({"diff": value})], [[1, 1]],
+                    "steps[0].calls[0].edits[0].diff: expected text"), b"previous replay")
+        for fields in ({}, {"diff": ""}, {"diff": "+example\n-old"}):
+            with self.subTest(fields=fields):
+                page = self.check_and_build([row(fields)], [[1, 1]])
+                block = re.search(rb'<script id="run-data" type="application/json">(.*?)</script>', page, re.S)
+                self.assertEqual(json.loads(block[1])["steps"][0]["calls"][0]["edits"],
+                                 [{"path": "demo.py", **fields}])
+
+    def test_imported_edits_require_a_list_of_objects(self):
+        for edits, diagnostic in ((None, "steps[0].calls[0].edits: expected a list"),
+                                  ({}, "steps[0].calls[0].edits: expected a list"),
+                                  (["demo.py"], "steps[0].calls[0].edits[0]: expected an object")):
+            with self.subTest(edits=edits):
+                row = {"step": 1, "calls": [{"commands": [], "edits": edits}]}
+                self.assertEqual(self.check_and_build([row], [[1, 1]], diagnostic), b"previous replay")
