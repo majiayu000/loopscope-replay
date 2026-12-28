@@ -734,6 +734,14 @@ def require_run_steps(run):
             where = f"steps[{i}].calls[{j}]"
             if not isinstance(call, dict) or not isinstance(call.get("commands"), list):
                 raise SystemExit(f"{where}.commands: expected a list")
+            edits = call.get("edits", [])
+            if not isinstance(edits, list):
+                raise SystemExit(f"{where}.edits: expected a list")
+            for k, edit in enumerate(edits):
+                if not isinstance(edit, dict):
+                    raise SystemExit(f"{where}.edits[{k}]: expected an object")
+                if "diff" in edit and not isinstance(edit["diff"], str):
+                    raise SystemExit(f"{where}.edits[{k}].diff: expected text")
             for k, cmd in enumerate(call["commands"]):
                 # bool compares equal to 0/1 in Python, but not in the JS player.
                 code = cmd.get("exit_code", missing) if isinstance(cmd, dict) else missing
