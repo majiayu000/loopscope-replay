@@ -343,7 +343,9 @@ def parse_codex(rows, r):
                 open_call["other"].append({"type": p.get("name")})
             activity(row_turn_id)["calls"].append(open_call)
         elif t == "event_msg" and pt == "item_completed" and (p.get("item") or {}).get("type") == "ContextCompaction":
-            events.append({"type": "compaction", "t": round(ts(x["timestamp"]) - t0, 1), "after_step": len(steps)})
+            instant = ts(x["timestamp"])
+            t0 = min(t0, instant)
+            events.append({"type": "compaction", "t": instant, "after_step": len(steps)})
         elif t == "event_msg" and pt == "item_completed":
             item = p.get("item") or {}
             kind = item.get("type")
@@ -403,13 +405,18 @@ def parse_codex(rows, r):
             # Keep their positional fallback when there is no identified lifecycle.
             owner = turn_id if turn_id in pending or identified_turns else None
             buffered = pending.pop(owner, None)
-            steps.append({"step": None, "t_abs": ts(x["timestamp"]), "turn": turn_number,
+            instant = ts(x["timestamp"])
+            # A partial or mixed-format replay can retain calls before its first task_started.
+            t0 = min(t0, instant)
+            steps.append({"step": None, "t_abs": instant, "turn": turn_number,
                           "model": turn_model.get(turn_id, model),
                           "_context_window": turn_windows.get(turn_id, current_window),
                           "input": u["input_tokens"], "cached": u["cached_input_tokens"],
                           "write_5m": 0, "write_1h": 0, "output": u["output_tokens"],
                           "reasoning": u["reasoning_output_tokens"], "cache_reason": None, **(buffered or new_step())})
             last_steps[turn_id] = steps[-1]
+    for event in events:
+        event["t"] = round(event["t"] - t0, 1)
     if not steps and usage_snapshot:
         raise SystemExit("Codex token_count snapshots were found without per-call token_usage_record entries. "
                          "A step-by-step replay cannot be reconstructed from cumulative snapshots.")
