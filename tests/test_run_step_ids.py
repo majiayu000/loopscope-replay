@@ -114,6 +114,20 @@ class RunStepIds(unittest.TestCase):
                 else:
                     self.assertNotIn("messages", embedded)
 
+    def test_imported_edit_path_must_be_text(self):
+        def row(fields):
+            return {"step": 1, "calls": [{"commands": [], "edits": [fields]}]}
+
+        for fields in ({}, *({"path": value} for value in (None, False, 12, [], {}))):
+            with self.subTest(fields=fields):
+                self.assertEqual(self.check_and_build([row(fields)], [[1, 1]],
+                    "steps[0].calls[0].edits[0].path: expected text"), b"previous replay")
+        for path in ("", "fixture.txt", "目录/示例.py"):
+            with self.subTest(path=path):
+                page = self.check_and_build([row({"path": path})], [[1, 1]])
+                block = re.search(rb'<script id="run-data" type="application/json">(.*?)</script>', page, re.S)
+                self.assertEqual(json.loads(block[1])["steps"][0]["calls"][0]["edits"], [{"path": path}])
+
     def test_optional_edit_diff_preserves_path_only_replay(self):
         def row(fields):
             return {"step": 1, "calls": [{"commands": [], "edits": [{"path": "demo.py", **fields}]}]}

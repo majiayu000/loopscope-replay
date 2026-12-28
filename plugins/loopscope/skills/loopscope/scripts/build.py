@@ -767,6 +767,8 @@ def require_run_steps(run):
             for k, edit in enumerate(edits):
                 if not isinstance(edit, dict):
                     raise SystemExit(f"{where}.edits[{k}]: expected an object")
+                if not isinstance(edit.get("path"), str):
+                    raise SystemExit(f"{where}.edits[{k}].path: expected text")
                 if "diff" in edit and not isinstance(edit["diff"], str):
                     raise SystemExit(f"{where}.edits[{k}].diff: expected text")
             for k, cmd in enumerate(call["commands"]):
