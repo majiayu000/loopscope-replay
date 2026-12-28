@@ -37,7 +37,7 @@ The installer creates symlinks in `~/.codex/skills`, `~/.claude/skills` and `~/.
 
 Select the session you want to explain. The skill extracts a structured run, asks the agent to annotate it, checks the article and produces one HTML file. Open it locally or jump to a step with a fragment such as `#step=9`.
 
-- **Evidence.** The player detects common test commands, links recorded edits and marks missing results. When Codex records a working directory, matching reruns must also agree on that directory. A matching command does not establish identical coverage. Wrappers may be missed.
+- **Evidence.** The player detects common test commands, links recorded edits and marks missing results. When Codex records a working directory, matching reruns must also agree on that directory. Commands with hidden arguments cannot establish an exact rerun. A matching command does not establish identical coverage. Wrappers may be missed.
 - **Usage.** Input, output and cache details come from available log fields. Cost estimates use a dated price snapshot and may differ from your bill. Cache miss explanations can be inferences.
 - **Privacy.** Local scripts extract, validate and render data. Your agent may send redacted input to its model provider. Automatic checks cannot detect every sensitive detail. Review your files before sharing them. Complete replays embed prompts, command output and code changes.
 

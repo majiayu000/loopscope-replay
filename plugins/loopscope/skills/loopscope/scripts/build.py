@@ -545,6 +545,18 @@ def runs_tests(command):
     return True
 
 
+def comparable_command(command):
+    """Legacy/imported placeholder text also cannot establish exact equality."""
+    if command.get("cmd_redacted", False) is not False:
+        return False
+    text = command["cmd"]
+    if any(mark in text for mark in ("<redacted>", "<user>", "<signing identity>")):
+        return False
+    # The path replacements are ambiguous at path boundaries, but do not
+    # treat ordinary names such as tests/report.py as a hidden path.
+    return not re.search(r"""(?<![\w./-])(?:/repo|~)(?=$|[/\s"'])""", text)
+
+
 def test_recap(run, classify=None):
     """Link observed steps only, using a deterministic command classifier."""
     classify = runs_tests if classify is None else classify
@@ -564,7 +576,7 @@ def test_recap(run, classify=None):
                 for m in reversed(call["commands"]):
                     if m["exit_code"] not in (None, 0):
                         if classify(m["cmd"]):
-                            failed = (step["step"], m["cmd"].strip(), m["exit_code"], m.get("cwd_id"))
+                            failed = (step["step"], m["cmd"].strip(), m["exit_code"], m.get("cwd_id"), comparable_command(m))
                             break
                         rejected_nonzero += 1
                 if failed is not None:
@@ -591,7 +603,8 @@ def test_recap(run, classify=None):
         if not (later or before):
             continue
         # Missing directory IDs match each other for legacy reports only.
-        same = failed and m["cmd"].strip() == failed[1] and m.get("cwd_id") == failed[3]
+        same = (failed and failed[4] and comparable_command(m)
+                and m["cmd"].strip() == failed[1] and m.get("cwd_id") == failed[3])
         if not ((later and (result is None or same)) or (before and same)):
             continue
         if not classify(m["cmd"]):
