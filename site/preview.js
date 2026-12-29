@@ -137,14 +137,16 @@
   document.addEventListener('keydown',e=>{if(e.key==='Escape')stop();});
   render();
 
-  let reset;
+  let reset, copyRequest = 0;
   document.querySelectorAll('.snippet button').forEach(b => b.onclick = async () => {
-    const node=b.previousElementSibling;
+    const node=b.previousElementSibling, request=++copyRequest;
     clearTimeout(reset);
     try {
       await navigator.clipboard.writeText(node.textContent);
+      if (request !== copyRequest) return;
       $('feedback').textContent = 'Copied to clipboard.';
     } catch {
+      if (request !== copyRequest) return;
       const range=document.createRange();
       range.selectNodeContents(node);
       const selection=window.getSelection();
