@@ -114,7 +114,7 @@ def codex(path):
 
     cwd = turn_id = None
 
-    def opening_metadata(record):
+    def opening_metadata(record, read_prompt=codex_prompt):
         nonlocal prompt, cwd, turn_id
         kind = record.get("type")
         payload = as_object(record.get("payload"))
@@ -135,7 +135,7 @@ def codex(path):
             turn_id = identity
         elif event in ("task_complete", "turn_aborted") and identity in (None, turn_id):
             turn_id = None
-        prompt = codex_prompt(record)
+        prompt = read_prompt(record)
         if prompt and identity is not None:
             turn_id = identity
         return bool(prompt) and (cwd is not None or not isinstance(turn_id, str) or not turn_id.strip())
@@ -155,8 +155,12 @@ def codex(path):
     head = head_lines(path, stop=enough_metadata)
     if not prompt:
         # Some exports retain the response message but omit its event mirror.
-        # Use only the bounded head already read, and prefer an explicit event.
-        prompt = next(filter(None, map(codex_response_prompt, head)), "")
+        # Resolve the fallback request and its directory at the same turn
+        # boundary. The first pass may already have seen a later turn's cwd.
+        cwd = turn_id = None
+        for record in head:
+            if opening_metadata(record, codex_response_prompt):
+                break
     meta = meta or {}
     automated = codex_automated(meta)
     tail = tail_lines(path)
