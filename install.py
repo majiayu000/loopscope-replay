@@ -25,9 +25,14 @@ def say(dry, verb, path, note=""):
     print(f"{'[dry-run] ' if dry else ''}{verb:7} {path}{'  ' + note if note else ''}")
 
 
+def points_to_checkout(dest):
+    # Installation writes SRC literally, even when the source itself is a symlink.
+    return os.readlink(dest) == SRC or os.path.realpath(dest) == SRC
+
+
 def link(dest, dry):
     if os.path.islink(dest):
-        if os.path.realpath(dest) == SRC:
+        if points_to_checkout(dest):
             return say(dry, "ok", dest)
         return say(dry, "skip", dest, f"symlink points elsewhere ({os.readlink(dest)})")
     if os.path.exists(dest):
@@ -39,7 +44,7 @@ def link(dest, dry):
 
 
 def unlink(dest, dry):
-    if os.path.islink(dest) and os.path.realpath(dest) == SRC:
+    if os.path.islink(dest) and points_to_checkout(dest):
         say(dry, "remove", dest)
         if not dry:
             os.remove(dest)
