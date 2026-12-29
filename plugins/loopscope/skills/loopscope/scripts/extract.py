@@ -423,7 +423,12 @@ def parse_codex(rows, r):
                           "write_5m": 0, "write_1h": 0, "output": u["output_tokens"],
                           "reasoning": u["reasoning_output_tokens"], "cache_reason": None, **(buffered or new_step())})
             last_steps[turn_id] = steps[-1]
+    # The replay ends at the latest displayed observation or matching terminal.
+    # Delayed usage and compaction records do not extend active turn time.
+    end = max((s["t_abs"] for s in steps), default=None)
     for event in events:
+        if end is None or event["t"] > end:
+            end = event["t"]
         event["t"] = round(event["t"] - t0, 1)
     if not steps and usage_snapshot:
         raise SystemExit("Codex token_count snapshots were found without per-call token_usage_record entries. "
@@ -447,7 +452,7 @@ def parse_codex(rows, r):
     if omitted:
         print("Codex activity without a measured call in its turn was omitted from the replay.", file=sys.stderr)
     # Summarize lifecycle order, elapsed intervals and timestamp extrema together.
-    active, open_at, end, last_ts = None, None, None, None
+    active, open_at, last_ts = None, None, None
     latest_turn_id = None
     terminal = None
     for x in rows:
@@ -474,11 +479,6 @@ def parse_codex(rows, r):
                 if end is None or instant > end:
                     end = instant
                 terminal = kind
-    if steps and (end is None or terminal is None):
-        # An unfinished turn can have measured steps after the last closed
-        # turn. The replay's elapsed time must encompass those observations.
-        measured_end = max(s["t_abs"] for s in steps)
-        end = measured_end if end is None else max(end, measured_end)
     return {
         "agent": "Codex CLI", "agent_version": meta.get("cli_version"), "originator": meta.get("originator"),
         "model": model, "context_window": (start.get("payload") or {}).get("model_context_window"),
