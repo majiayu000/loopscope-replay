@@ -58,6 +58,29 @@ async function test() {
       console.log(width,'px, all 14 calls, EN and ZH, deep links, failure, edit, test, export OK')
     }
     await page.goto(file('index.html'))
+    const chartBars = page.locator('#chart button')
+    for (const [start, arrow, end, activate] of [[8,'ArrowRight',9,'Enter'],[1,'ArrowLeft',0,'Space']]) {
+      await chartBars.nth(start).click()
+      await page.keyboard.press(arrow)
+      assert.equal(await chartBars.nth(end).getAttribute('aria-current'),'true')
+      assert.ok(await chartBars.nth(end).evaluate(b=>b===document.activeElement),'focus follows the selected call')
+      await page.keyboard.press(activate)
+      assert.equal(await chartBars.nth(end).getAttribute('aria-current'),'true','activation must not restore the old call')
+    }
+    // Disabling a focused transport button must not drop arrow-key navigation.
+    for (const [start, control, outward, edge, inward] of [
+      [1, '#back', 'ArrowLeft', 0, 'ArrowRight'],
+      [12, '#forward', 'ArrowRight', 13, 'ArrowLeft']
+    ]) {
+      await chartBars.nth(start).click()
+      await page.locator(control).focus()
+      await page.keyboard.press(outward)
+      assert.ok(await page.locator(control).isDisabled())
+      assert.ok(await chartBars.nth(edge).evaluate(b=>b===document.activeElement))
+      await page.keyboard.press(inward)
+      assert.equal(await chartBars.nth(start).getAttribute('aria-current'),'true')
+    }
+    await page.goto(file('index.html'))
     const terminal = page.locator('#terminal-output')
     await terminal.focus()
     await terminal.locator('.loss').first().evaluate(node => {

@@ -1,5 +1,6 @@
 """Serialize a validated replay report to its existing output path."""
 import json
+import math
 import os
 import stat
 from pathlib import Path
@@ -16,7 +17,22 @@ def require_distinct_output(destination, *inputs):
             raise SystemExit(f"output must differ from input: {source}")
 
 
+def require_finite_numbers(value):
+    """Do not open a destination for a report the player cannot parse."""
+    if isinstance(value, dict):
+        children = value.values()
+    elif isinstance(value, (list, tuple)):
+        children = value
+    else:
+        if isinstance(value, float) and not math.isfinite(value):
+            raise SystemExit("run.json: expected a finite JSON number")
+        return
+    for child in children:
+        require_finite_numbers(child)
+
+
 def write_report(run, destination):
+    require_finite_numbers(run)
     # Stream the report instead of materializing a second full copy as text.
     with Path(destination).open("w", encoding="utf-8") as output:
         if not stat.S_ISREG(os.fstat(output.fileno()).st_mode):
