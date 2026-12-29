@@ -38,5 +38,34 @@ class DirectorySelection(unittest.TestCase):
             self.assertEqual(query(workspace), ["child", "other", "parent", "peer"])
 
 
+    def test_relative_recorded_directories_do_not_follow_the_reader(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            projects = [home / "first", home / "second"]
+            for project in projects:
+                (project / "src").mkdir(parents=True)
+            cases = {"dot": ".", "relative": "src", "absolute": str(projects[0] / "src")}
+            for agent in ("codex", "claude"):
+                root = (home / ".codex/sessions/2000/01/01" if agent == "codex"
+                        else home / ".claude/projects/example")
+                root.mkdir(parents=True)
+                for name, cwd in cases.items():
+                    row = ({"type": "session_meta", "payload": {"cwd": cwd}} if agent == "codex"
+                           else {"type": "user", "cwd": cwd, "message": {"content": "Example"}})
+                    (root / f"rollout-{name}.jsonl").write_text(json.dumps(row) + "\n", encoding="utf-8")
+
+                def query(reader, *args):
+                    p = subprocess.run([sys.executable, SCRIPTS / "sessions.py", "--agent", agent,
+                                        "--json", *args], cwd=reader, capture_output=True, text=True,
+                                       env={**os.environ, "HOME": tmp, "CODEX_HOME": "", "CLAUDE_CONFIG_DIR": ""},
+                                       check=True)
+                    return sorted(row["cwd"] for row in json.loads(p.stdout))
+
+                with self.subTest(agent=agent):
+                    self.assertEqual(query(projects[0], "--cwd", "."), [cases["absolute"]])
+                    self.assertEqual(query(projects[1], "--cwd", "."), [])
+                    self.assertEqual(query(projects[1]), sorted(cases.values()))
+
+
 if __name__ == "__main__":
     unittest.main()
