@@ -56,7 +56,10 @@ def highlights(run, article):
         for call in s['calls']:
             if call['commands']:
                 cmd = call['commands'][0]
-                command, detail = cmd['cmd'], cmd['output']
+                command = cmd['cmd']
+                detail = cmd.get('output', 'Output not recorded.')
+                if detail is None:
+                    detail = 'Output hidden.'
                 code = cmd['exit_code']
                 if code is None:
                     kind = 'unknown'
