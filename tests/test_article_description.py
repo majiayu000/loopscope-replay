@@ -48,6 +48,22 @@ class ArticleDescription(unittest.TestCase):
                     self.assertNotIn("Traceback", command.stderr)
                 self.assertEqual(self.output.read_text(encoding="utf-8"), "previous report")
 
+    def test_description_backticks_are_literal_metadata(self):
+        description = "Reviewed `713` items."
+        self.write_article(description=description)
+        checked = run("check.py", self.log, self.article)
+        self.assertEqual(checked.returncode, 1, checked.stdout + checked.stderr)
+        self.assertIn("description: '713' not found in run.json", checked.stdout)
+
+        self.write_article(description=description, external=[{"source": "Synthetic inventory", "value": 713}])
+        checked = run("check.py", self.log, self.article)
+        self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+        rendered = run("build.py", self.log, self.article, "-o", self.output)
+        self.assertEqual(rendered.returncode, 0, rendered.stderr)
+        meta = DescriptionMeta()
+        meta.feed(self.output.read_text(encoding="utf-8"))
+        self.assertEqual(meta.values, [description])
+
     def test_missing_empty_and_text_descriptions(self):
         for fields, expected in (({}, ""), ({"description": ""}, ""),
                                  ({"description": '  CSV & "标题" <demo>  '}, '  CSV & "标题" <demo>  ')):

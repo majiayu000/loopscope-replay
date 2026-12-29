@@ -182,7 +182,7 @@ def main():
 
     for where, text in texts(article, notes):
         # Step bodies retain the article's inline-code evidence exemption.
-        plain = (where == "player_title" or where.startswith("labels.") or
+        plain = (where in ("description", "player_title") or where.startswith("labels.") or
                  (where.startswith("steps.") and where.endswith(".title")))
         prose = text if plain else mask_inline_code(text)
         for m in MONEY_PRECISION.finditer(prose):
