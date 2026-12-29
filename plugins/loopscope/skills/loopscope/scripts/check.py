@@ -180,7 +180,7 @@ def main():
     for where, text in texts(article, notes):
         # The player tooltip is plain text: backticks are visible there.
         prose = text if where == "player_title" else mask_inline_code(text)
-        for m in re.finditer(r"\$\d*\.\d{4,}", prose):
+        for m in re.finditer(r"\$(?:\d{1,3}(?:,\d{3})+|\d*)\.\d{4,}", prose):
             problems.append(f"{where}: {m.group(0)!r} is too precise; round money to two or three significant digits")
         for m in evidence_numbers(prose):
             x, decimals = evidence_number(m)
