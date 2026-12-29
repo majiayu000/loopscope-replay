@@ -181,8 +181,10 @@ def main():
         return supported(value, decimals, allowed)
 
     for where, text in texts(article, notes):
-        # The player tooltip is plain text: backticks are visible there.
-        prose = text if where == "player_title" else mask_inline_code(text)
+        # Step bodies retain the article's inline-code evidence exemption.
+        plain = (where == "player_title" or where.startswith("labels.") or
+                 (where.startswith("steps.") and where.endswith(".title")))
+        prose = text if plain else mask_inline_code(text)
         for m in MONEY_PRECISION.finditer(prose):
             problems.append(f"{where}: {m.group(0)!r} is too precise; round money to two or three significant digits")
         for m in evidence_numbers(prose):
