@@ -3,11 +3,14 @@ import contextlib
 import io
 import json
 import re
+import shutil
+import subprocess
 import stat
 import sys
 import tempfile
 import tracemalloc
 import unittest
+import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -82,3 +85,26 @@ class RenderPageMemory(unittest.TestCase):
             render_page.write_rendered_page("__A__ __A__ __B__", pattern,
                                       {"__A__": "x", "__B__": "__A__"}, Path("unused"))
         mocked_output.write.assert_called_once_with("x x __A__")
+
+    def test_site_zip_includes_working_render_helper(self):
+        root = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp) / "checkout"
+            work.mkdir()
+            for name in ("site", "plugins", "examples"):
+                shutil.copytree(root / name, work / name,
+                                ignore=shutil.ignore_patterns("__pycache__"))
+            for name in ("LICENSE", "install.py"):
+                shutil.copyfile(root / name, work / name)
+            subprocess.run([sys.executable, work / "site/build.py"], check=True,
+                           capture_output=True)
+            with zipfile.ZipFile(work / "dist/site/LoopScope.zip") as archive:
+                archive.extractall(Path(tmp) / "package")
+            package = Path(tmp) / "package/LoopScope"
+            scripts = package / "plugins/loopscope/skills/loopscope/scripts"
+            demo = package / "examples/csv-replay-en"
+            output = Path(tmp) / "packaged-preview.html"
+            subprocess.run([sys.executable, scripts / "build.py", demo / "run.json",
+                            demo / "article.json", "-o", output], check=True,
+                           capture_output=True)
+            self.assertEqual(output.read_bytes(), (demo / "index.html").read_bytes())
