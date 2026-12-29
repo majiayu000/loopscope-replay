@@ -570,16 +570,32 @@ def parse_claude(rows, r):
     if not r.repo:
         cwd = next((x["cwd"] for x in rows if usable_cwd(x.get("cwd"))), "")
         r.repo = cwd.rstrip("/") or None
-    results = {}
+    results, seen_calls, ambiguous = {}, set(), set()
     for x in rows:
         message = x.get("message")
-        if x.get("type") == "user" and isinstance(message, dict) and isinstance(message.get("content"), list):
+        if not isinstance(message, dict) or not isinstance(message.get("content"), list):
+            continue
+        if claude_model_response(x):
+            for c in message["content"]:
+                if isinstance(c, dict) and c.get("type") == "tool_use":
+                    tool_id = claude_tool_id(c.get("id"))
+                    if tool_id is not None:
+                        if tool_id in seen_calls:
+                            ambiguous.add(tool_id)
+                        seen_calls.add(tool_id)
+        elif x.get("type") == "user":
             for c in message["content"]:
                 if isinstance(c, dict) and c.get("type") == "tool_result":
                     tool_id = claude_tool_id(c.get("tool_use_id"))
                     if tool_id is not None:
                         detail = x.get("toolUseResult")
-                        results[tool_id] = (c, detail if isinstance(detail, dict) else None)
+                        receipt = (c, detail if isinstance(detail, dict) else None)
+                        if tool_id in results and results[tool_id] != receipt:
+                            ambiguous.add(tool_id)
+                        results[tool_id] = receipt
+    # A reused invocation ID or conflicting receipts cannot establish an outcome.
+    for tool_id in ambiguous:
+        results.pop(tool_id, None)
 
     context, task, steps, events = [], None, [], []
     by_id, turn, seen_assistant, version, model = {}, 0, False, None, None
