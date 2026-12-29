@@ -196,3 +196,24 @@ class RunStepIds(unittest.TestCase):
                 block = re.search(rb'<script id="run-data" type="application/json">(.*?)</script>', page, re.S)
                 self.assertEqual(json.loads(block[1])["steps"][0]["calls"][0]["commands"][0],
                                  row(fields)["calls"][0]["commands"][0])
+
+    def test_optional_other_tools_are_named_records(self):
+        def row(fields):
+            return {"step": 1, "calls": [{"commands": [], **fields}]}
+
+        where = "steps[0].calls[0].other"
+        for value in ("wait", {}, False, 1):
+            with self.subTest(value=value):
+                self.assertEqual(self.check_and_build([row({"other": value})], [[1, 1]],
+                    where + ": expected a list of tool records or null"), b"previous replay")
+        for item in (None, "wait", {}, {"type": 7}):
+            with self.subTest(item=item):
+                self.assertEqual(self.check_and_build([row({"other": [item]})], [[1, 1]],
+                    where + "[0].type: expected text"), b"previous replay")
+        for fields in ({}, {"other": None}, {"other": []},
+                       {"other": [{"type": "wait"}, {"type": "custom", "extra": "kept"}]}):
+            with self.subTest(fields=fields):
+                page = self.check_and_build([row(fields)], [[1, 1]])
+                block = re.search(rb'<script id="run-data" type="application/json">(.*?)</script>', page, re.S)
+                actual = json.loads(block[1])["steps"][0]["calls"][0]
+                self.assertEqual(actual, {"edits": [], **row(fields)["calls"][0]})
