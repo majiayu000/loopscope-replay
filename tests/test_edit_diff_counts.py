@@ -19,9 +19,9 @@ class Identity:
 class CountedDiff(str):
     calls = 0
 
-    def splitlines(self):
+    def split(self, sep=None, maxsplit=-1):
         self.calls += 1
-        return super().splitlines()
+        return super().split(sep, maxsplit)
 
 
 class EditCounts(unittest.TestCase):
@@ -33,7 +33,7 @@ class EditCounts(unittest.TestCase):
             "path": "sample.txt", "change": "update", "added": 2, "removed": 1,
             "diff": "--- a/sample.txt\n+++ b/sample.txt\n@@ -1,1 +1,2 @@\n-old\n+new\n+more\n context",
         })
-        self.assertEqual(raw.calls, 1)  # splitlines only for the bounded preview
+        self.assertEqual(raw.calls, 1)  # counts and preview share one split
 
     def test_hunk_content_is_not_confused_with_file_headers(self):
         raw = ("--- a/sample.txt\n+++ b/sample.txt\n"
@@ -70,3 +70,4 @@ class EditCounts(unittest.TestCase):
                        f"-old{sep}+still old\n+new{sep}-still new\n")
                 actual = edit(Identity(), "sample.txt", "update", raw)
                 self.assertEqual((actual["added"], actual["removed"]), (1, 1))
+                self.assertEqual(actual["diff"], raw[:-1])
