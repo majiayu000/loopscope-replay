@@ -24,8 +24,11 @@ from build import (article_date, article_description, article_language, inline_c
                    require_section_lists, require_run_steps, require_step_notes, require_tags, require_titles, uncertain_items, widget_problems)
 from privacy import require_clean
 
-NUMBER = re.compile(r"(?<![\w.])([+\-−]?)\$?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)"
+GROUPED_INTEGER = r"(?:\d{1,3}(?:,\d{3})+|\d{1,3}(?:\u00a0\d{3})+|\d{1,3}(?:\u202f\d{3})+)"
+NUMBER = re.compile(r"(?<![\w.])([+\-−]?)\$?((?:" + GROUPED_INTEGER + r"|\d+)(?:\.\d+)?|\.\d+)"
                     r"([eE][+\-−]?\d+)?(?![\w.]*\.\d)")
+GROUP_MARKS = str.maketrans("", "", ",\u00a0\u202f")
+MONEY_PRECISION = re.compile(r"\$(?:" + GROUPED_INTEGER + r"|\d*)\.\d{4,}")
 DECIMAL_DIGIT = re.compile(r"\d")
 JARGON = re.compile(r"(?i)\b(tokens?|cache[ds]?|caching|reasoning|prefix|rollout|run\.json)\b|缓存|推理|前缀|上下文窗口")
 
@@ -46,7 +49,7 @@ def evidence_number(match):
     """Return the scaled value and the precision of its last written digit."""
     sign, magnitude, exponent = match.groups()
     try:
-        number = Decimal(magnitude.replace(",", "") + (exponent or "").replace("−", "-"))
+        number = Decimal(magnitude.translate(GROUP_MARKS) + (exponent or "").replace("−", "-"))
     except InvalidOperation:
         return math.nan, 0
     value = float(number)
@@ -180,7 +183,7 @@ def main():
     for where, text in texts(article, notes):
         # The player tooltip is plain text: backticks are visible there.
         prose = text if where == "player_title" else mask_inline_code(text)
-        for m in re.finditer(r"\$(?:\d{1,3}(?:,\d{3})+|\d*)\.\d{4,}", prose):
+        for m in MONEY_PRECISION.finditer(prose):
             problems.append(f"{where}: {m.group(0)!r} is too precise; round money to two or three significant digits")
         for m in evidence_numbers(prose):
             x, decimals = evidence_number(m)
