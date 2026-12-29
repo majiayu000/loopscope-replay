@@ -776,6 +776,8 @@ def require_run_steps(run):
                 code = cmd.get("exit_code", missing) if isinstance(cmd, dict) else missing
                 if code is not None and (type(code) is not int or abs(code) > 2**53 - 1):
                     raise SystemExit(f"{where}.commands[{k}].exit_code: expected a safe integer or null")
+                if not isinstance(cmd.get("cmd"), str):
+                    raise SystemExit(f"{where}.commands[{k}].cmd: expected text")
                 kinds = cmd.get("types")
                 if kinds is not None:
                     if not isinstance(kinds, list):

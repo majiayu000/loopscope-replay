@@ -162,6 +162,20 @@ class RunStepIds(unittest.TestCase):
                 row = {"step": 1, "calls": [{"commands": [], "edits": edits}]}
                 self.assertEqual(self.check_and_build([row], [[1, 1]], diagnostic), b"previous replay")
 
+    def test_imported_command_requires_text(self):
+        def row(fields):
+            return {"step": 1, "calls": [{"commands": [{"exit_code": 0, **fields}]}]}
+
+        for fields in ({}, *({"cmd": value} for value in (None, False, 12, [], {}))):
+            with self.subTest(fields=fields):
+                self.assertEqual(self.check_and_build([row(fields)], [[1, 1]],
+                    "steps[0].calls[0].commands[0].cmd: expected text"), b"previous replay")
+        for text in ("", "pytest", "echo 演示"):
+            with self.subTest(text=text):
+                page = self.check_and_build([row({"cmd": text})], [[1, 1]])
+                block = re.search(rb'<script id="run-data" type="application/json">(.*?)</script>', page, re.S)
+                self.assertEqual(json.loads(block[1])["steps"][0]["calls"][0]["commands"][0]["cmd"], text)
+
     def test_command_types_are_optional_lists_of_text(self):
         def row(fields):
             cmd = {"cmd": "pytest", "exit_code": 0, **fields}
