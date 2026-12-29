@@ -64,7 +64,8 @@ def mask_inline_code(text):
         cursor = end
     if not parts:
         return text
-    return "".join(parts) + text[cursor:]
+    parts.append(text[cursor:])
+    return "".join(parts)
 
 
 def numbers_in(value, found):
