@@ -8,10 +8,14 @@ async function test() {
   const url = pathToFileURL(path.resolve(__dirname, '../examples/csv-replay/index.html')).href
   const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH || undefined})
   try {
-    const page = await browser.newPage({offline:true})
     const errors = []
-    page.on('pageerror', e => errors.push(e.message))
-    page.on('request', req => { if (/^https?:/.test(req.url())) errors.push(req.url()) })
+    const openReplay = async () => {
+      const page = await browser.newPage({offline:true})
+      page.on('pageerror', e => errors.push(e.message))
+      page.on('request', req => { if (/^https?:/.test(req.url())) errors.push(req.url()) })
+      return page
+    }
+    const page = await openReplay()
     const step = async n => assert.equal(await page.inputValue('#seek'), String(n))
     const nav = selector => page.locator(selector).click({timeout:4000})
     for (const [folder, gapTitle, missTitle] of [
@@ -50,7 +54,7 @@ async function test() {
         run.steps[run.steps.length - 1].cache_event = miss
         return start + JSON.stringify(run).replace(/</g, '\\u003c') + end
       })
-      const replay = await browser.newPage({offline:true})
+      const replay = await openReplay()
       try {
         if (folder === 'csv-replay-en') {
           // Exercise all three aggregate paths without allocating a six-figure SVG.
