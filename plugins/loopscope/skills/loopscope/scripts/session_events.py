@@ -74,16 +74,21 @@ def earlier_tool_results(rows, pending, is_current):
 
 def claude_finished(rows, is_current=None):
     """An older response's delayed fragments cannot close or reopen a newer request."""
+    # The newest distinct response is the last call of a turn, even when a
+    # fragment of an earlier call in that same turn arrives afterward.
+    owners, turn, latest = {}, 0, None
+    for row in rows:
+        if is_current is None and row.get("type") == "user" and claude_prompt(row):
+            turn += 1
+        elif claude_model_response(row):
+            sid = claude_response_id(row)
+            if sid is None or sid not in owners:
+                latest = sid
+                if sid is not None:
+                    owners[sid] = turn
+
     if is_current is None:
         # The picker has only its bounded tail, not the extractor's step index.
-        owners, turn = {}, 0
-        for row in rows:
-            if row.get("type") == "user" and claude_prompt(row):
-                turn += 1
-            elif claude_model_response(row):
-                if sid := claude_response_id(row):
-                    owners.setdefault(sid, turn)
-
         def is_current(sid):
             return owners.get(sid, turn) == turn
 
@@ -103,7 +108,7 @@ def claude_finished(rows, is_current=None):
                 if tool_id is None:
                     return False
                 pending.add(tool_id)
-        if claude_model_response(row) and is_current(claude_response_id(row)):
+        if claude_model_response(row) and (sid := claude_response_id(row)) == latest and is_current(sid):
             return message.get("stop_reason") == "end_turn" and (
                 not pending or earlier_tool_results(rows, pending, is_current))
     return False
