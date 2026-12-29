@@ -193,6 +193,21 @@ class CheckAndBuild(unittest.TestCase):
         ))
         self.assertEqual(control.returncode, 0, control.stdout)
 
+    def test_plain_step_notes_and_context_labels_check_literal_prices(self):
+        for field, make in (
+            ("steps.1.title", lambda v: {"steps": {"1": {"title": v}}}),
+            ("steps.1.body", lambda v: {"steps": {"1": {"body": v}}}),
+            ("labels.demo", lambda v: {"labels": {"demo": v}}),
+        ):
+            with self.subTest(field=field):
+                result, _ = self.check(article(**make("Estimate `$123.4567`")))
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn(f"{field}: '$123.4567' is too precise", result.stdout)
+                self.assertIn(f"{field}: '$123.4567' not found", result.stdout)
+                control, _ = self.check(article(
+                    external=[{"value": 1.23, "source": "fixture"}], **make("Estimate `$1.23`")))
+                self.assertEqual(control.returncode, 0, control.stdout)
+
     def test_replay_preserves_template_like_text_and_missing_results(self):
         log = json.loads(self.run_path.read_text())
         text = '</script><b>__TESTS__ __FLOW__</b>'
