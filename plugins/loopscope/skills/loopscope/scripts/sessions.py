@@ -268,7 +268,9 @@ def main():
         cwd = info["cwd"]
         if not usable_cwd(cwd):
             cwd = info["cwd"] = None
-        if want and not (cwd and Path(os.path.realpath(cwd)).is_relative_to(want)):
+        # A recorded relative directory has no replay-time base. Resolving it
+        # under the reader's current directory would match unrelated projects.
+        if want and not (cwd and os.path.isabs(cwd) and Path(os.path.realpath(cwd)).is_relative_to(want)):
             continue
         if kind == "codex":
             try:
