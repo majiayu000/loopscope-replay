@@ -78,6 +78,34 @@ class InstallSource(unittest.TestCase):
         self.assertFalse((profile / "skills/loopscope").is_symlink())
         self.assertTrue((self.home / ".claude").is_symlink())
 
+    def test_symlinked_source_can_be_reinstalled_and_uninstalled(self):
+        shared = self.script.parent.parent / "shared-skill"
+        shared.mkdir()
+        (shared / "SKILL.md").write_text("# Shared synthetic skill\n", encoding="utf-8")
+        self.source.parent.mkdir(parents=True)
+        self.source.symlink_to(shared, target_is_directory=True)
+        first = self.invoke()
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertTrue(all(link.is_symlink() for link in self.links))
+        # This separate registration resolves to the same files but did not
+        # reference this checkout. Preserve it on reinstall and uninstall.
+        foreign = self.links[-1]
+        foreign.unlink()
+        foreign.symlink_to(shared, target_is_directory=True)
+        again = self.invoke()
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertEqual([line.split()[0] for line in again.stdout.splitlines()],
+                         ["ok", "ok", "skip"])
+        preview = self.invoke("--uninstall", "--dry-run")
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        self.assertEqual(preview.stdout.count("[dry-run] remove"), 2)
+        self.assertTrue(all(link.is_symlink() for link in self.links))
+        removed = self.invoke("--uninstall")
+        self.assertEqual(removed.returncode, 0, removed.stderr)
+        self.assertFalse(any(link.is_symlink() for link in self.links[:-1]))
+        self.assertTrue(foreign.samefile(shared))
+        self.assertTrue(self.source.is_symlink())
+
     def test_valid_install_and_cleanup_after_the_source_is_gone(self):
         self.source.mkdir(parents=True)
         self.manifest.write_text("# Synthetic skill\n", encoding="utf-8")
