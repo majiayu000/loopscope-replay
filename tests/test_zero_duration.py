@@ -111,6 +111,22 @@ class ZeroDuration(unittest.TestCase):
         self.assertEqual(report["snapshot_at"], "1970-01-01T00:00+00:00")
         self.assertEqual(report["derived"]["duration_s"], 0.0)
 
+    def test_claude_compaction_before_first_request_sets_timeline_origin(self):
+        def row(second, kind, **fields):
+            return {"type": kind, "timestamp": f"2026-01-01T00:00:{second:02}Z", **fields}
+
+        request = row(10, "user", message={"content": "Summarize the sample."})
+        answer = row(15, "assistant", message={"id": "reply", "content": [], "stop_reason": "end_turn"})
+        for compaction, event_at, step_at, elapsed in [(2, 0, 13, 13), (12, 2, 5, 5)]:
+            with self.subTest(compaction=compaction):
+                records = [row(0, "system", subtype="metadata"), request, answer,
+                           row(compaction, "system", subtype="compact_boundary")]
+                report = self.export(sorted(records, key=lambda event: event["timestamp"]))
+                self.assertEqual([(e["t"], e["after_step"]) for e in report["events"]], [(event_at, 0)])
+                self.assertEqual([s["t"] for s in report["steps"]], [step_at])
+                self.assertEqual((report["derived"]["duration_s"], report["derived"]["active_s"]), (elapsed, 5))
+                self.assertEqual((report["derived"]["compactions"], report["status"]), (1, "finished"))
+
     def test_codex_timeline_includes_observations_before_first_recorded_start(self):
         def row(second, kind, **payload):
             return {"type": kind, "timestamp": f"2026-01-01T00:00:{second:02d}Z", "payload": payload}
