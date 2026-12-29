@@ -49,3 +49,19 @@ class ClaudeToolResultIdentity(unittest.TestCase):
         self.assertEqual(self.replay([{"id": "first"}, {"id": " first "}, {"id": "unknown"}],
                                      [{"tool_use_id": " first "}, {"tool_use_id": "first"}]),
                          [(0, "result 1", 8), (1, "result 0", 8), (None, "", 0)])
+
+    def test_reused_invocation_id_cannot_share_a_receipt(self):
+        self.assertEqual(self.replay([{"id": "shared"}, {"id": "shared"}, {"id": "ok"}],
+                                     [{"tool_use_id": "shared"}, {"tool_use_id": "ok"}]),
+                         [(None, "", 0), (None, "", 0), (0, "result 1", 8)])
+
+    def test_conflicting_receipts_do_not_replace_a_failure_with_success(self):
+        self.assertEqual(self.replay([{"id": "shared"}, {"id": "ok"}],
+                                     [{"tool_use_id": "shared"}, {"tool_use_id": "shared"},
+                                      {"tool_use_id": "ok"}]),
+                         [(None, "", 0), (0, "result 2", 8)])
+
+    def test_identical_repeated_receipt_preserves_confirmed_outcome(self):
+        duplicate = {"tool_use_id": "known", "content": "stable output", "is_error": True}
+        self.assertEqual(self.replay([{"id": "known"}], [duplicate, duplicate]),
+                         [(1, "stable output", 13)])
