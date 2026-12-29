@@ -152,3 +152,27 @@ class ZeroDuration(unittest.TestCase):
                                  [expected_event] if expected_event else [])
                 self.assertEqual((report["derived"]["duration_s"], report["derived"]["active_s"]), (duration, 4))
                 self.assertEqual((report["status"], report["context_window"]), ("finished", 1000))
+
+    def test_closed_codex_timeline_encloses_late_measurements(self):
+        def row(second, kind, **payload):
+            return {"type": kind, "timestamp": f"2026-01-01T00:00:{second:02d}Z", "payload": payload}
+
+        start = row(1, "event_msg", type="task_started", turn_id="a")
+        def usage(second):
+            return row(second, "token_usage_record", turn_id="a", usage={
+                "input_tokens": 10, "cached_input_tokens": 0, "output_tokens": 2, "reasoning_output_tokens": 0})
+        def compact(second):
+            return row(second, "event_msg", type="item_completed", item={"type": "ContextCompaction"})
+
+        for terminal, status in [("task_complete", "finished"), ("turn_aborted", "aborted")]:
+            close = row(5, "event_msg", type=terminal, turn_id="a")
+            for tail, duration in [([close], 4), ([close, usage(12)], 11), ([close, compact(15)], 14),
+                                   ([compact(15), close, usage(12)], 14)]:
+                with self.subTest(terminal=terminal, duration=duration, tail=tail):
+                    # Later unrelated metadata sets the snapshot, not the replay duration.
+                    data = self.export([row(0, "session_meta"), start, usage(2), *tail,
+                                        row(25, "event_msg", type="other")])
+                    self.assertEqual((data["status"], data["derived"]["active_s"]), (status, 4))
+                    self.assertEqual(data["derived"]["duration_s"], duration)
+                    self.assertTrue(all(0 <= item["t"] <= duration for key in ("steps", "events")
+                                        for item in data[key]))
