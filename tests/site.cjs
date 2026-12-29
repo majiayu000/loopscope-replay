@@ -117,6 +117,23 @@ async function test() {
     assert.equal(await page.getAttribute('#toggle','aria-label'),'Play all steps')
     await page.locator('.snippet button').first().click()
     await page.waitForFunction(()=>document.querySelector('#feedback').textContent.length>0)
+    // A delayed older denial must not select the other snippet.
+    const copyRace = await page.evaluate(async () => {
+      const [install, prompt] = document.querySelectorAll('.snippet button')
+      const denies = []
+      Object.defineProperty(navigator, 'clipboard', {configurable:true, value:{
+        writeText:() => new Promise((_, reject) => denies.push(reject))
+      }})
+      try {
+        const first = install.onclick(), latest = prompt.onclick()
+        denies[1](); await latest
+        denies[0](); await first
+        return [window.getSelection().toString(), prompt.previousElementSibling.textContent]
+      } finally {
+        delete navigator.clipboard
+      }
+    })
+    assert.equal(copyRace[0], copyRace[1])
     const html = fs.readFileSync(path.join(site,'index.html'),'utf8')
     await page.setContent(html.replace(/(<script id="demo-data" type="application\/json">)([\s\S]*?)(<\/script>)/,
       (_,start,json,end) => {

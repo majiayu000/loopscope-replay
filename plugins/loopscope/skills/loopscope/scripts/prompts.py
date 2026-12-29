@@ -35,6 +35,8 @@ def codex_response_prompt(row):
 
 def codex_prompt(x):
     """Return a request, not injected context, from either event envelope."""
+    if x.get("type") != "event_msg":
+        return ""
     p = as_object(x.get("payload"))
     item = as_object(p.get("item"))
     text = ""

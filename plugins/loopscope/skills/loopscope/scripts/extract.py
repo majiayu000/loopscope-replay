@@ -688,6 +688,9 @@ def parse_claude(rows, r):
             if latest is None or value > latest:
                 latest = value
     t0 = min([steps[0]["t_abs"]] + list(turn_start.values())) if steps else (earliest if earliest is not None else 0)
+    # A partial transcript can record compaction before its first visible turn.
+    if steps and events:
+        t0 = min(t0, min(event["t"] for event in events))
     for e in events:
         e["t"] = round(e["t"] - t0, 1)
 

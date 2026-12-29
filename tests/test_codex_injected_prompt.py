@@ -43,3 +43,11 @@ class CodexInjectedPrompt(unittest.TestCase):
     def test_real_modern_request_keeps_legacy_duplicate_suppressed(self):
         self.assertEqual(self.replay_and_picker(prompt("Check the parser"), prompt("Check the parser", False)),
                          ("Check the parser", "Check the parser"))
+
+    def test_only_event_envelopes_can_supply_the_picker_prompt(self):
+        for kind in ("session_meta", "turn_context", "response_item"):
+            for modern in (False, True):
+                with self.subTest(kind=kind, modern=modern):
+                    lookalike = {**prompt("Not a request", modern), "type": kind}
+                    self.assertEqual(self.replay_and_picker(lookalike, prompt("Actual request")),
+                                     ("Actual request", "Actual request"))

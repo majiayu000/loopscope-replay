@@ -29,8 +29,10 @@ def edit(r, path, change, diff, *, hunk_lines=False):
     # Unified diffs use LF delimiters; other Unicode line separators
     # (including bare CR) can be literal content within a changed line.
     # Claude structuredPatch already supplies hunk bodies without file headers.
-    for line in diff.split("\n"):
-        line = line.removesuffix("\r")
+    rows = diff.split("\n")
+    for i, line in enumerate(rows):
+        if i < len(rows) - 1 and line.endswith("\r"):
+            rows[i] = line = line[:-1]  # normalize CRLF, not literal row content
         # Within a valid hunk, repeated +/- characters belong to the changed
         # text, not to file headers. Exhaust each side independently so the
         # next file's headers are excluded even in a concatenated bare diff.
@@ -55,7 +57,9 @@ def edit(r, path, change, diff, *, hunk_lines=False):
             if hunk_lines or old_left or not line.startswith("---"):
                 removed += 1
             old_left = max(0, old_left - 1)
-    return edit_summary(r, path, change, preview(diff, 30, 4), added, removed)
+    if rows[-1] == "":
+        rows.pop()  # a trailing LF terminates the last row
+    return edit_summary(r, path, change, preview_lines(rows, 30, 4, 160), added, removed)
 
 
 def edit_summary(r, path, change, bounded_preview, added, removed):

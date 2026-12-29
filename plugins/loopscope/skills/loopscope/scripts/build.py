@@ -761,6 +761,13 @@ def require_run_steps(run):
             where = f"steps[{i}].calls[{j}]"
             if not isinstance(call, dict) or not isinstance(call.get("commands"), list):
                 raise SystemExit(f"{where}.commands: expected a list")
+            other = call.get("other")
+            if other is not None:
+                if not isinstance(other, list):
+                    raise SystemExit(f"{where}.other: expected a list of tool records or null")
+                for k, tool in enumerate(other):
+                    if not isinstance(tool, dict) or not isinstance(tool.get("type"), str):
+                        raise SystemExit(f"{where}.other[{k}].type: expected text")
             edits = call.setdefault("edits", [])
             if not isinstance(edits, list):
                 raise SystemExit(f"{where}.edits: expected a list")
