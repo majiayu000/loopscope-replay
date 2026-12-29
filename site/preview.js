@@ -49,8 +49,12 @@
     $('toggle').title = $('toggle').getAttribute('aria-label');
     $('highlights').querySelector('span').textContent = highlightsOnly ? 'Pause highlights' : 'Play highlights';
     $('highlights').querySelector('use').setAttribute('href',highlightsOnly?'#pause':'#play');
+    const focused = document.activeElement;
     $('back').disabled = index === 0;
     $('forward').disabled = index === last;
+    if ((focused === $('back') && index === 0) || (focused === $('forward') && index === last)) {
+      bars[index].focus({preventScroll:true});
+    }
   }
   function render() {
     const s = steps[index], output = $('terminal-output');
@@ -125,6 +129,7 @@
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault();
       select(index+(e.key==='ArrowLeft'?-1:1));
+      if ($('chart').contains(e.target)) bars[index].focus();
     }
   });
   document.querySelectorAll('a').forEach(a => a.addEventListener('click',stop));
