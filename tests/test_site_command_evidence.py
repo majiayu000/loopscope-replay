@@ -34,3 +34,21 @@ class SiteCommandEvidence(unittest.TestCase):
                 site.player.require_run_steps(candidate)
                 first = site.highlights(candidate, article)["steps"][0]
                 self.assertEqual((first["kind"], first["command"]), (kind, cmd))
+
+    def test_preview_distinguishes_hidden_absent_and_recorded_output(self):
+        run = json.loads((DEMO / "run.json").read_text(encoding="utf-8"))
+        article = json.loads((DEMO / "article.json").read_text(encoding="utf-8"))
+        missing = object()
+        for value, expected in ((None, "Output hidden."), (missing, "Output not recorded."),
+                                ("", ""), ("first\nsecond", "first\nsecond")):
+            with self.subTest(value=value):
+                candidate = copy.deepcopy(run)
+                command = candidate["steps"][0]["calls"][0]["commands"][0]
+                if value is missing:
+                    del command["output"]
+                else:
+                    command["output"] = value
+                site.player.require_run_steps(candidate)
+                step = site.highlights(candidate, article)["steps"][0]
+                self.assertEqual((step["command"], step["kind"], step["detail"]),
+                                 (command["cmd"], "read", expected))
