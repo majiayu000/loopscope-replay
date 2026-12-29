@@ -621,6 +621,7 @@ dialog canvas{width:100%;display:block;margin:16px 0;border-radius:12px}
     return child;
   }
   for (const y of [18,48,78,108]) shape(svg,'path',{d:'M0 '+y+' H1080',stroke:'#41465f','stroke-dasharray':'3 5'});
+  const failedSteps = new Set(failures);
   const columns = steps.map((s,i) => {
     const x = (i + .5) * width, w = Math.min(48, width * .74);
     const g = shape(svg,'g',{});
@@ -632,7 +633,7 @@ dialog canvas{width:100%;display:block;margin:16px 0;border-radius:12px}
       y -= h;
       shape(g,'rect',{x:x-w/2, y, width:w, height:h, rx:Math.min(h/3,2),fill:'var(--'+k+')'});
     }
-    if (failures.includes(i)) {
+    if (failedSteps.has(i)) {
       const badge = shape(svg,'g',{'data-x':x,'data-y':y-10});
       shape(badge,'circle',{r:6,fill:'#ff998e'});
       shape(badge,'path',{d:'M-2-2L2 2m0-4L-2 2',stroke:'#151c30','stroke-width':1.6});
