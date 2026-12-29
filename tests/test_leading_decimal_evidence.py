@@ -47,3 +47,16 @@ class LeadingDecimalEvidence(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("'$.1234' is too precise", result.stdout)
         self.assertNotIn("not found", result.stdout)
+
+    def test_grouped_prices_follow_the_same_precision_rule(self):
+        facts = [{"value": 1234.5678, "source": "Synthetic invoice"}]
+        for price in ("$1234.5678", "$1,234.5678"):
+            with self.subTest(price=price):
+                result = self.check(f"Cost: {price}", external=facts)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn(f"{price!r} is too precise", result.stdout)
+                self.assertNotIn("not found", result.stdout)
+        for claim in ("Cost: $1,234.568", "Example: `$1,234.5678`"):
+            with self.subTest(claim=claim):
+                result = self.check(claim, external=facts)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
