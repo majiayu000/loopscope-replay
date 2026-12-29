@@ -125,6 +125,7 @@
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault();
       select(index+(e.key==='ArrowLeft'?-1:1));
+      if ($('chart').contains(e.target)) bars[index].focus();
     }
   });
   document.querySelectorAll('a').forEach(a => a.addEventListener('click',stop));
