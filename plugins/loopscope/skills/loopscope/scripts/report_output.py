@@ -11,7 +11,11 @@ def require_distinct_output(destination, *inputs):
     try:
         output_stat = os.stat(destination)
     except FileNotFoundError:
-        return
+        # Creating missing parents can make "new/../input" refer to the input.
+        try:
+            output_stat = os.stat(os.path.realpath(destination))
+        except FileNotFoundError:
+            return
     for source in inputs:
         if os.path.samestat(output_stat, os.stat(source)):
             raise SystemExit(f"output must differ from input: {source}")
