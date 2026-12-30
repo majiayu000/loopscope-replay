@@ -348,7 +348,7 @@ __AFTER__
     evidence: (e, hasNext) => [`${e.gap_s}s after the previous call`, `previous call ${e.prev_hit_pct}% cached`, !hasNext ? 'no next call' : e.next_hit_pct == null ? 'next call: cache hit rate unavailable' : `next call ${e.next_hit_pct}% cached${e.recovered_next ? ', recovered' : ''}`, e.same_model == null ? 'model comparison unavailable' : e.same_model ? 'same model' : 'model changed'],
     other: t => ({wait: '▸ waited for a running command', stdin: '▸ wrote to a running process', request_user_input_async: '▸ asked the user'}[t] || `▸ called ${t}`)
   };
-  const d = run.derived, steps = run.steps;
+  const d = run.derived ?? {}, tokens = d.tokens ?? {}, steps = run.steps;
   if (run.status && run.status !== 'finished') {
     const b = document.getElementById('status-banner');
     b.hidden = false;
@@ -394,12 +394,12 @@ __AFTER__
   const root = document.documentElement;
   root.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   $('theme').onclick = () => root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
-  const hasWrite = (d.tokens.cache_write || 0) > 0;
+  const hasWrite = (tokens.cache_write || 0) > 0;
   const series = [['cache', T.cache], ...(hasWrite ? [['write', T.write]] : []), ['fresh', T.fresh], ['out', zh ? '输出' : 'Output']];
   $('legend').append(...series.map(([c, l]) => el('span', {}, el('i', {style: 'background:var(--' + c + ')'}), l)));
   const secs = d.active_s ?? d.duration_s, turns = (d.turns || []).length;
   const dur = secs == null ? "—" : secs >= 3600 ? `${(secs / 3600).toFixed(1)} ${T.hour}` : secs >= 120 ? `${Math.round(secs / 60)} ${T.min}` : `${Math.floor(secs)} ${T.sec}`;
-  const facts = [[dur, d.active_s == null ? T.duration : turns > 1 ? T.activeTurns(turns) : T.active], [fmt(d.steps), T.calls], [d.cache_hit_pct == null ? "—" : Math.round(d.cache_hit_pct) + "%", T.hit]];
+  const facts = [[dur, d.active_s == null ? T.duration : turns > 1 ? T.activeTurns(turns) : T.active], [fmt(d.steps ?? steps.length), T.calls], [d.cache_hit_pct == null ? "—" : Math.round(d.cache_hit_pct) + "%", T.hit]];
   if (d.cost_usd) facts.push([usd(d.cost_usd.total), T.est]);
   document.getElementById('facts').append(...facts.map(([b, s]) => el('div', {class: 'fact'}, el('b', {text: b}), el('span', {text: s}))));
 
@@ -415,9 +415,9 @@ __AFTER__
   if (costs && d.cost_usd) {
     const rows = [[T.fresh, 'fresh'], ...(hasWrite ? [[T.write, 'cache_write']] : []), [T.cache, 'cached'], [T.output, 'output']];
     costs.append(el('thead', {}, el('tr', {}, ...[T.part, T.tokens, T.tokShare, T.cost, T.costShare].map(h => el('th', {text: h})))),
-      el('tbody', {}, ...rows.map(([name, k]) => el('tr', {}, el('td', {text: name}), el('td', {class: 'num', text: fmt(k === 'fresh' ? d.tokens.fresh - (d.tokens.cache_write || 0) : d.tokens[k])}),
-        el('td', {class: 'num', text: `${d.token_pct[k]}%`}), el('td', {class: 'num', text: usd(d.cost_usd[k])}),
-        el('td', {class: 'num', text: `${d.cost_pct[k]}%`})))));
+      el('tbody', {}, ...rows.map(([name, k]) => el('tr', {}, el('td', {text: name}), el('td', {class: 'num', text: fmt(k === 'fresh' && tokens.fresh != null ? tokens.fresh - (tokens.cache_write || 0) : tokens[k])}),
+        el('td', {class: 'num', text: d.token_pct?.[k] == null ? '—' : `${d.token_pct[k]}%`}), el('td', {class: 'num', text: usd(d.cost_usd[k])}),
+        el('td', {class: 'num', text: d.cost_pct?.[k] == null ? '—' : `${d.cost_pct[k]}%`})))));
   }
 
   if (d.cost_usd) $('facts').after(el('small', {class:'meta',text:L.costTip}));
@@ -431,8 +431,9 @@ __AFTER__
     if (s.calls.some(c => c.edits.length)) edits.push(i);
   });
   const wrOf = s => (s.write_5m || 0) + (s.write_1h || 0);
-  const peak = steps.reduce((highest, s) => Math.max(highest, s.input + s.output), 1);
-  $('volume').textContent = fmt(d.tokens.input + d.tokens.output) + ' tokens';
+  const freshOf = s => s.fresh == null ? null : s.fresh - wrOf(s);
+  const peak = steps.reduce((highest, s) => Math.max(highest, (s.input ?? 0) + (s.output ?? 0)), 1);
+  $('volume').textContent = tokens.input == null || tokens.output == null ? L.none : fmt(tokens.input + tokens.output) + ' tokens';
   const stepName = s => L.at + s.step + L.unit;
   const titleOf = s => notes[s.step]?.title || stepName(s);
   const labelOf = s => stepName(s) + (notes[s.step]?.title ? ' · ' + titleOf(s) : '');
@@ -621,7 +622,7 @@ __AFTER__
     const x = (i + .5) * width, w = Math.min(48, width * .74);
     const g = shape(svg,'g',{});
     let y = H - 4;
-    const data = {cache:s.cached,write:wrOf(s),fresh:s.fresh - wrOf(s),out:s.output};
+    const data = {cache:s.cached,write:wrOf(s),fresh:freshOf(s),out:s.output};
     for (const [k] of series) {
       const h = Math.max(data[k], 0) / peak * (H - 24);
       if (!h) continue;
@@ -676,8 +677,8 @@ __AFTER__
       else g.removeAttribute('stroke');
     });
     const inferred = phases[k]?.inferred ? (zh ? ' · 推测' : ' · Inferred') : '';
-    $('stage-name').textContent = k < 0 ? T.turn(s.turn) : T.phase(k+1, phases[k].title) + inferred;
-    $('elapsed').textContent = '+' + s.t + ' ' + T.sec;
+    $('stage-name').textContent = k < 0 ? (s.turn == null ? L.none : T.turn(s.turn)) : T.phase(k+1, phases[k].title) + inferred;
+    $('elapsed').textContent = s.t == null ? '—' : '+' + s.t + ' ' + T.sec;
     const activePhase = document.querySelector('[data-phase="'+k+'"]');
     document.querySelectorAll('[data-phase]').forEach(b => b.setAttribute('aria-current',String(b===activePhase)));
     if (activePhase) {
@@ -737,12 +738,12 @@ __AFTER__
       usage.append(ev);
     }
     usage.append(el('div', {class: 'tok'},
-      el('div', {class: 'stack'}, el('div', {style: `width:${s.cached / (s.input || 1) * 100}%;background:var(--cache)`}),
+      el('div', {class: 'stack'}, el('div', {style: `width:${(s.cached ?? 0) / (s.input || 1) * 100}%;background:var(--cache)`}),
         el('div', {style: `width:${wrOf(s) / (s.input || 1) * 100}%;background:var(--write)`}),
-        el('div', {style: `width:${(s.fresh - wrOf(s)) / (s.input || 1) * 100}%;background:var(--fresh)`})),
+        el('div', {style: `width:${(freshOf(s) ?? 0) / (s.input || 1) * 100}%;background:var(--fresh)`})),
       el('div', {class: 'row'}, el('span', {text: `${T.cache} ${fmt(s.cached)}`}),
         ...(wrOf(s) ? [el('span', {text: `${T.write} ${fmt(wrOf(s))}`})] : []),
-        el('span', {text: `${T.fresh} ${fmt(s.fresh - wrOf(s))}`}),
+        el('span', {text: `${T.fresh} ${fmt(freshOf(s))}`}),
         ...(s.window_pct != null ? [el('span', {text: `${T.window} ${s.window_pct}%`})] : []))));
     if (s.reasoning_blocks) usage.append(el('div', {class: 'think', text: T.reasoning(s.reasoning_blocks, fmt(s.reasoning))}));
   }
@@ -823,7 +824,7 @@ __AFTER__
     const bw=1072/Math.max(1,steps.length);
     for (const y of [325,415,505]) fill('#353951',64,y,1072,1);
     steps.forEach((s,i)=>{
-      const x=64+(i+.09)*bw, input=205*s.input/peak, out=205*s.output/peak;
+      const x=64+(i+.09)*bw, input=205*(s.input ?? 0)/peak, out=205*(s.output ?? 0)/peak;
       fill('#979bff',x,505-input,bw*.82,input);
       fill('#77e3d1',x,505-input-out,bw*.82,out);
     });

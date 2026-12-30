@@ -82,6 +82,28 @@ async function test() {
           await replay.locator('#expensive').click({timeout:4000})
           assert.equal(await replay.locator('#seek').inputValue(), '6')
         }
+        // A report can contain recorded steps without a separate aggregate summary.
+        const noData = folder === 'csv-replay-en' ? 'No data' : '无数据'
+        for (const summary of [undefined, {}, {tokens:{}}, {tokens:{input:0,output:0}}]) {
+          const sparse = html.replace(/(<script id="run-data"[^>]*>)([\s\S]*?)(<\/script>)/,
+            (_, start, json, end) => {
+              const run = JSON.parse(json)
+              run.derived = summary
+              delete run.steps[0].input
+              delete run.steps[0].output
+              delete run.steps[0].fresh
+              delete run.steps[0].t
+              return start + JSON.stringify(run).replaceAll('<', '\\u003c') + end
+            })
+          await replay.goto('about:blank')
+          await replay.setContent(sparse)
+          assert.equal(await replay.locator('#volume').textContent(), summary?.tokens?.input === 0 ? '0 tokens' : noData)
+          assert.equal(await replay.locator('#elapsed').textContent(), '—')
+          assert.doesNotMatch(await replay.locator('#step').textContent(), /NaN|undefined/)
+          assert.equal(await replay.locator('#facts .fact b').nth(1).textContent(), '14')
+          await replay.locator('#next').click({timeout:4000})
+          assert.equal(await replay.locator('#seek').inputValue(), '2')
+        }
         // An explicit interruption is different from an idle/incomplete snapshot.
         const interrupted = html.replace(/(<script id="run-data" type="application\/json">)([\s\S]*?)(<\/script>)/,
           (_, start, json, end) => {
