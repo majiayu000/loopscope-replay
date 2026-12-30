@@ -570,7 +570,16 @@ def parse_claude(rows, r):
     if not r.repo:
         cwd = next((x["cwd"] for x in rows if usable_cwd(x.get("cwd"))), "")
         r.repo = cwd.rstrip("/") or None
-    results, seen_calls, ambiguous = {}, set(), set()
+    results, call_paths, ambiguous, grouped = {}, {}, set(), []
+
+    def record_result(block, detail):
+        tool_id = claude_tool_id(block.get("tool_use_id"))
+        if tool_id is not None:
+            receipt = (block, detail)
+            if tool_id in results and results[tool_id] != receipt:
+                ambiguous.add(tool_id)
+            results[tool_id] = receipt
+
     for x in rows:
         message = x.get("message")
         if not isinstance(message, dict) or not isinstance(message.get("content"), list):
@@ -580,19 +589,32 @@ def parse_claude(rows, r):
                 if isinstance(c, dict) and c.get("type") == "tool_use":
                     tool_id = claude_tool_id(c.get("id"))
                     if tool_id is not None:
-                        if tool_id in seen_calls:
+                        if tool_id in call_paths:
                             ambiguous.add(tool_id)
-                        seen_calls.add(tool_id)
+                        inp = as_object(c.get("input"))
+                        call_paths[tool_id] = (inp.get("file_path") or inp.get("notebook_path")
+                                               if c.get("name") in ("Edit", "MultiEdit", "NotebookEdit", "Write") else None)
         elif x.get("type") == "user":
-            for c in message["content"]:
-                if isinstance(c, dict) and c.get("type") == "tool_result":
-                    tool_id = claude_tool_id(c.get("tool_use_id"))
-                    if tool_id is not None:
-                        detail = x.get("toolUseResult")
-                        receipt = (c, detail if isinstance(detail, dict) else None)
-                        if tool_id in results and results[tool_id] != receipt:
-                            ambiguous.add(tool_id)
-                        results[tool_id] = receipt
+            blocks = [c for c in message["content"] if isinstance(c, dict) and c.get("type") == "tool_result"]
+            detail = x.get("toolUseResult")
+            detail = detail if isinstance(detail, dict) else None
+            if len(blocks) > 1 and detail and "structuredPatch" in detail:
+                grouped.append((blocks, detail))
+            else:
+                for c in blocks:
+                    record_result(c, detail)
+    # One row-level patch cannot measure every operation in a grouped receipt.
+    # Resolve it only after all calls are known, including out-of-order exports.
+    for blocks, detail in grouped:
+        ids = [claude_tool_id(c.get("tool_use_id")) for c in blocks]
+        path = detail.get("filePath")
+        owner = None
+        if isinstance(path, str) and path.strip() and all(i in call_paths and i not in ambiguous for i in ids):
+            matches = [i for i in ids if call_paths[i] == path]
+            if len(matches) == 1:
+                owner = matches[0]
+        for c, i in zip(blocks, ids):
+            record_result(c, detail if i == owner else None)
     # A reused invocation ID or conflicting receipts cannot establish an outcome.
     for tool_id in ambiguous:
         results.pop(tool_id, None)
