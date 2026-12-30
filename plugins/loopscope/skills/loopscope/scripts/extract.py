@@ -416,8 +416,12 @@ def parse_codex(rows, r):
             instant = ts(x["timestamp"])
             # A partial or mixed-format replay can retain calls before its first task_started.
             t0 = min(t0, instant)
+            # Older exports may identify a turn only on its usage rows. In that
+            # format an already observed anonymous context can supply the model.
+            # Never borrow another identified turn's rate, even for delayed usage.
+            fallback_model = turn_model.get(None, "unknown") if not identified_turns else "unknown"
             steps.append({"step": None, "t_abs": instant, "turn": turn_number,
-                          "model": turn_model.get(turn_id, model),
+                          "model": turn_model.get(turn_id, fallback_model),
                           "_context_window": turn_windows.get(turn_id, current_window),
                           "input": u["input_tokens"], "cached": u["cached_input_tokens"],
                           "write_5m": 0, "write_1h": 0, "output": u["output_tokens"],

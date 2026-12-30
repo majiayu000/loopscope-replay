@@ -4,6 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
+from test_codex_turn_prompts import row, start, usage
 from test_pipeline import FIX, extract
 
 
@@ -101,3 +102,30 @@ class CodexUsageTurn(unittest.TestCase):
                      {**usage, "payload": {"usage": usage["payload"]["usage"]}}])
         report = self.export(rows)
         self.assertEqual([s["model"] for s in report["steps"][-2:]], ["gpt-6-luna", "unpriced-fixture-model"])
+
+    def test_other_turn_model_does_not_price_a_missing_model(self):
+        model = "gpt-6-astra"
+        context = row("turn_context", turn_id="known", model=model)
+        for events, models in (
+            ([start("missing"), usage("missing"), start("known"), context, usage("known")],
+             ["unknown", model]),
+            ([start("missing"), start("known"), context, usage("known"), usage("missing")],
+             [model, "unknown"]),
+            ([start("known"), context, usage("known"), start("missing"), usage(None)],
+             [model, "unknown"]),
+        ):
+            with self.subTest(models=models, events=events):
+                report = self.export([row("session_meta"), *events])
+                self.assertEqual([s["model"] for s in report["steps"]], models)
+                self.assertEqual([s["cost_usd"] is not None for s in report["steps"]],
+                                 [m == model for m in models])
+                self.assertNotIn("cost_usd", report["derived"])
+
+    def test_legacy_model_fallback_requires_an_observed_anonymous_context(self):
+        model = "gpt-6-astra"
+        report = self.export([row("session_meta"), usage("early"),
+                              row("turn_context", model=model), usage("late")])
+        self.assertEqual([s["model"] for s in report["steps"]], ["unknown", model])
+        self.assertIsNone(report["steps"][0]["cost_usd"])
+        self.assertIsNotNone(report["steps"][1]["cost_usd"])
+        self.assertNotIn("cost_usd", report["derived"])
