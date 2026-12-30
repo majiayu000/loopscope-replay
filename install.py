@@ -76,6 +76,14 @@ def main():
                     if not os.path.lexists(dest) and not os.access(parent, os.W_OK | os.X_OK):
                         ap.error(f"cannot install {dest}: cannot create entries in {parent}")
                     break
+    else:
+        # Match uninstall's ownership check: foreign or missing registrations
+        # need no write access. Check the removable links before unlinking any.
+        for dest in LINKS:
+            if os.path.islink(dest) and points_to_checkout(dest):
+                parent = os.path.dirname(dest)
+                if not os.access(parent, os.W_OK | os.X_OK):
+                    ap.error(f"cannot uninstall {dest}: cannot remove entries from {parent}")
     for dest in LINKS:
         (unlink if a.uninstall else link)(dest, a.dry_run)
 
