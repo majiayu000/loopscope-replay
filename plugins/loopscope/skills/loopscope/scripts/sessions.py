@@ -113,9 +113,11 @@ def codex(path):
     prompt = ""
 
     cwd = turn_id = None
+    turn_cwds = {}
+    active_start = False
 
     def opening_metadata(record, read_prompt=codex_prompt):
-        nonlocal prompt, cwd, turn_id
+        nonlocal prompt, cwd, turn_id, active_start
         kind = record.get("type")
         payload = as_object(record.get("payload"))
         event = payload.get("type") if kind == "event_msg" else None
@@ -131,13 +133,27 @@ def codex(path):
 
         if not cwd and kind in ("session_meta", "turn_context") and usable_cwd(payload.get("cwd")):
             cwd = payload["cwd"]
-        if event == "task_started" or kind == "turn_context" and identity is not None:
-            turn_id = identity
+        if event == "task_started":
+            turn_id, active_start = identity, isinstance(identity, str) and bool(identity.strip())
+            turn_cwds.pop(None, None)
+        elif kind == "turn_context":
+            if identity is not None and not active_start:
+                turn_id = identity
+            owner = identity if identity is not None else turn_id
+            if (owner is None or isinstance(owner, str)) and usable_cwd(payload.get("cwd")):
+                turn_cwds.setdefault(owner, payload["cwd"])
         elif event in ("task_complete", "turn_aborted") and identity in (None, turn_id):
-            turn_id = None
+            turn_id, active_start = None, False
+            turn_cwds.pop(None, None)
         prompt = read_prompt(record)
-        if prompt and identity is not None:
-            turn_id = identity
+        if prompt:
+            if identity is not None:
+                turn_id = identity
+            # A session directory applies throughout; a context directory only
+            # belongs to its own turn, even if it appeared before this prompt.
+            session_cwd = (meta or {}).get("cwd")
+            cwd = session_cwd if usable_cwd(session_cwd) else (
+                turn_cwds.get(turn_id) if turn_id is None or isinstance(turn_id, str) else None)
         return bool(prompt) and (cwd is not None or not isinstance(turn_id, str) or not turn_id.strip())
 
     meta, opening_done = None, False
@@ -158,6 +174,8 @@ def codex(path):
         # Resolve the fallback request and its directory at the same turn
         # boundary. The first pass may already have seen a later turn's cwd.
         cwd = turn_id = None
+        active_start = False
+        turn_cwds.clear()
         for record in head:
             if opening_metadata(record, codex_response_prompt):
                 break

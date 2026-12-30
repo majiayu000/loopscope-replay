@@ -47,3 +47,20 @@ class CodexResponseDirectory(unittest.TestCase):
                          ("Explicit request", "/other"))
         self.assertEqual(self.pick(row("session_meta", cwd="/session"), start("a"), request, other),
                          ("Response copy", "/session"))
+
+    def test_prior_turn_cwd_does_not_follow_the_first_visible_request(self):
+        meta = row("session_meta")
+        old = row("turn_context", turn_id="old", cwd="/previous")
+        here = row("turn_context", turn_id="current", cwd="/current")
+        done = row("event_msg", type="task_complete", turn_id="old")
+        prefix = [meta, start("old"), old, done, start("current")]
+        requests = [prompt("First request"), row("response_item", type="message",
+                    role="user", content=[{"text": "First request"}])]
+        for request in requests:
+            for suffix, expected in [
+                ([here, request], "/current"), ([request, here], "/current"),
+                ([request], None), ([here, old, request], "/current"),
+                ([old, request, here], "/current"), ([old, request], None),
+            ]:
+                with self.subTest(request=request, suffix=suffix):
+                    self.assertEqual(self.pick(*prefix, *suffix), ("First request", expected))
