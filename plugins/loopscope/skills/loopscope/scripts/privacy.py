@@ -2,6 +2,7 @@
 import os
 import posixpath
 import re
+from urllib.parse import unquote
 
 SECRET = re.compile(
     r"sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|"
@@ -50,7 +51,17 @@ def normalized_path(path):
 def move_destination(target, repo, home):
     """Keep relative names relative; expose absolute names only within the recorded repo."""
     if target.startswith("file:///"):
-        target = target.removeprefix("file://")
+        # Decode the URI path once. A literal POSIX filename containing a percent
+        # sequence is already a path and must stay unchanged.
+        uri_path = target.removeprefix("file://")
+        if "?" in uri_path or "#" in uri_path:
+            return None
+        try:
+            target = unquote(uri_path, errors="strict")
+        except UnicodeDecodeError:
+            return None
+        if "\0" in target:
+            return None
     if "://" in target or target.startswith(("//", "\\")) or re.match(r"^[a-zA-Z]:", target):
         return None  # Not a local POSIX path that we can place in the project.
     if target.startswith("~/"):
