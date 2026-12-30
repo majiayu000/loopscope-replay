@@ -179,3 +179,35 @@ class InstallSource(unittest.TestCase):
         self.assertEqual([line.split()[0] for line in result.stdout.splitlines()],
                          ["link", "link", "ok"])
         self.assertTrue(all(dest.samefile(self.source) for dest in self.links))
+
+    def test_uninstall_checks_readonly_last_registration_before_removing_any(self):
+        self.source.mkdir(parents=True)
+        self.manifest.write_text("# Synthetic skill\n", encoding="utf-8")
+        self.assertEqual(self.invoke().returncode, 0)
+        parent = self.links[-1].parent
+        parent.chmod(0o555)
+        self.addCleanup(parent.chmod, 0o755)
+        if os.access(parent, os.W_OK):
+            self.skipTest("account bypasses directory write permissions")
+        for flags in (("--uninstall", "--dry-run"), ("--uninstall",)):
+            with self.subTest(flags=flags):
+                result = self.invoke(*flags)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(str(parent), result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertFalse(result.stdout)
+                self.assertTrue(all(link.is_symlink() for link in self.links))
+
+    def test_uninstall_skips_foreign_links_in_readonly_directory(self):
+        self.source.mkdir(parents=True)
+        self.manifest.write_text("# Synthetic skill\n", encoding="utf-8")
+        self.assertEqual(self.invoke().returncode, 0)
+        foreign = self.links[-1]
+        foreign.unlink()
+        foreign.symlink_to(self.home / "other-skill")
+        foreign.parent.chmod(0o555)
+        self.addCleanup(foreign.parent.chmod, 0o755)
+        removed = self.invoke("--uninstall")
+        self.assertEqual(removed.returncode, 0, removed.stderr)
+        self.assertFalse(any(link.is_symlink() for link in self.links[:-1]))
+        self.assertTrue(foreign.is_symlink())
