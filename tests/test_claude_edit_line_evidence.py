@@ -8,7 +8,7 @@ from test_pipeline import extract
 
 
 class ClaudeEditLineEvidence(unittest.TestCase):
-    def replay(self, actions):
+    def replay(self, actions, *, grouped=False):
         blocks, receipts = [], []
         for i, (name, detail) in enumerate(actions):
             path = "cell.ipynb" if name == "NotebookEdit" else f"file-{i}.txt"
@@ -20,6 +20,10 @@ class ClaudeEditLineEvidence(unittest.TestCase):
             if detail is not None:
                 receipt["toolUseResult"] = detail
             receipts.append(receipt)
+        if grouped:
+            blocks_in_row = [c for receipt in receipts for c in receipt["message"]["content"]]
+            receipts = [receipts[-1]]
+            receipts[0]["message"]["content"] = blocks_in_row
         rows = [{"type": "assistant", "timestamp": "2026-01-01T00:00:01Z",
                  "message": {"id": "reply", "content": blocks}}, *receipts]
         with tempfile.TemporaryDirectory() as tmp:
@@ -50,3 +54,22 @@ class ClaudeEditLineEvidence(unittest.TestCase):
                 self.assertEqual((edit["added"], edit["removed"]), (2, 1))
                 self.assertEqual((totals["files_edited"], totals["lines_added"], totals["lines_removed"]),
                                  (2, None, None))
+
+    def test_grouped_file_patch_requires_one_matching_invocation(self):
+        patch = {"structuredPatch": [{"lines": ["-old", "+new", "+next"]}]}
+        for names, path, owner in (
+            (("Edit", "MultiEdit"), "file-0.txt", 0),
+            (("Edit", "MultiEdit"), "file-1.txt", 1),
+            (("Edit", "NotebookEdit"), "cell.ipynb", 1),
+            (("Edit", "MultiEdit"), "elsewhere.txt", None),
+            (("Edit", "MultiEdit"), None, None),
+            (("NotebookEdit", "NotebookEdit"), "cell.ipynb", None),
+        ):
+            with self.subTest(names=names, path=path):
+                detail = {**patch, "filePath": path} if path is not None else patch
+                calls, totals = self.replay([(names[0], None), (names[1], detail)], grouped=True)
+                for i, call in enumerate(calls):
+                    edit, = call["edits"]
+                    expected = (2, 1, "-old\n+new\n+next") if i == owner else (None, None, "")
+                    self.assertEqual((edit["added"], edit["removed"], edit["diff"]), expected)
+                self.assertEqual((totals["lines_added"], totals["lines_removed"]), (None, None))
