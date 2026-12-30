@@ -147,3 +147,35 @@ class InstallSource(unittest.TestCase):
         self.assertEqual(removed.returncode, 0, removed.stderr)
         for link in self.links:
             self.assertFalse(link.is_symlink())
+
+    def test_unwritable_destination_is_reported_before_creating_other_links(self):
+        self.source.mkdir(parents=True)
+        self.manifest.write_text("# Synthetic skill\n", encoding="utf-8")
+        parent = self.links[-1].parent
+        parent.mkdir(parents=True)
+        parent.chmod(0o555)
+        self.addCleanup(parent.chmod, 0o755)
+        if os.access(parent, os.W_OK):
+            self.skipTest("account bypasses directory write permissions")
+        for flags in (("--dry-run",), ()):
+            with self.subTest(flags=flags):
+                result = self.invoke(*flags)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(str(parent), result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertFalse(result.stdout)
+                self.assertFalse(any(link.is_symlink() for link in self.links))
+
+    def test_existing_link_in_readonly_directory_needs_no_write_access(self):
+        self.source.mkdir(parents=True)
+        self.manifest.write_text("# Synthetic skill\n", encoding="utf-8")
+        link = self.links[-1]
+        link.parent.mkdir(parents=True)
+        link.symlink_to(self.source, target_is_directory=True)
+        link.parent.chmod(0o555)
+        self.addCleanup(link.parent.chmod, 0o755)
+        result = self.invoke()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([line.split()[0] for line in result.stdout.splitlines()],
+                         ["link", "link", "ok"])
+        self.assertTrue(all(dest.samefile(self.source) for dest in self.links))

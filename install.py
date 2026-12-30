@@ -73,6 +73,8 @@ def main():
                 if os.path.lexists(parent):
                     if not parent.is_dir():
                         ap.error(f"cannot install {dest}: {parent} is not a directory")
+                    if not os.path.lexists(dest) and not os.access(parent, os.W_OK | os.X_OK):
+                        ap.error(f"cannot install {dest}: cannot create entries in {parent}")
                     break
     for dest in LINKS:
         (unlink if a.uninstall else link)(dest, a.dry_run)
