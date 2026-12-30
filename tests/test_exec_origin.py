@@ -22,6 +22,11 @@ class ExecOrigin(unittest.TestCase):
                 ("exec", {"source": "exec"}, True),
                 ("legacy", {"originator": "codex_exec"}, True),
                 ("child", {"source": {"subagent": "review"}}, True),
+                ("atlas", {"source": {"custom": "atlas"}}, False),
+                ("chatgpt", {"source": {"custom": "chatgpt"}, "thread_source": "user"}, False),
+                ("host-child", {"source": {"custom": "atlas"}, "thread_source": "subagent"}, True),
+                ("host-exec", {"source": {"custom": "chatgpt"}, "originator": "codex_exec"}, True),
+                ("other-host", {"source": {"custom": "codex-cloud-agent"}}, True),
                 ("interactive", {"source": "cli"}, False),
                 ("unknown", {}, False),
             ]:
