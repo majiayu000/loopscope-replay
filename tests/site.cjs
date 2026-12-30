@@ -80,6 +80,18 @@ async function test() {
       await page.keyboard.press(inward)
       assert.equal(await chartBars.nth(start).getAttribute('aria-current'),'true')
     }
+    // A keyboard jump from the key moments outside #demo should land in the player.
+    for (const [point, activation, step, arrow, next] of [
+      [0, 'Enter', 5, 'ArrowRight', 6], [2, 'Space', 10, 'ArrowLeft', 9],
+    ]) {
+      const card = page.locator('#points button').nth(point)
+      await card.focus()
+      await page.keyboard.press(activation)
+      assert.equal(await chartBars.nth(step).getAttribute('aria-current'), 'true')
+      assert.ok(await chartBars.nth(step).evaluate(b => b === document.activeElement))
+      await page.keyboard.press(arrow)
+      assert.equal(await chartBars.nth(next).getAttribute('aria-current'), 'true')
+    }
     await page.goto(file('index.html'))
     const terminal = page.locator('#terminal-output')
     await terminal.focus()
