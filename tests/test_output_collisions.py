@@ -26,7 +26,7 @@ class OutputCollisions(unittest.TestCase):
                                          ("build.py", [report, story], report),
                                          ("build.py", [report, story], story)):
                 snapshot = target.read_bytes()
-                for kind in ("direct", "hardlink", "symlink"):
+                for kind in ("direct", "hardlink", "symlink", "missing-parent"):
                     with self.subTest(tool=tool, target=target.name, alias=kind):
                         target.write_bytes(snapshot)
                         dest = target if kind == "direct" else root / (target.name + "-" + kind)
@@ -34,6 +34,8 @@ class OutputCollisions(unittest.TestCase):
                             os.link(target, dest)
                         elif kind == "symlink":
                             dest.symlink_to(target)
+                        elif kind == "missing-parent":
+                            dest = dest / ".." / target.name
                         result = self.cli(tool, inputs, dest)
                         self.assertEqual(target.read_bytes(), snapshot, "input file was overwritten")
                         self.assertNotEqual(result.returncode, 0)
