@@ -26,8 +26,12 @@ def say(dry, verb, path, note=""):
 
 
 def points_to_checkout(dest):
-    # Installation writes SRC literally, even when the source itself is a symlink.
-    return os.readlink(dest) == SRC or os.path.realpath(dest) == SRC
+    # Compare the immediate target entry. Following its final symlink would
+    # also claim a user's link to a different agent's registration.
+    target = os.path.join(os.path.dirname(dest), os.readlink(dest))
+    return (target == SRC or
+            (os.path.basename(target) == os.path.basename(SRC) and
+             os.path.realpath(os.path.dirname(target)) == os.path.realpath(os.path.dirname(SRC))))
 
 
 def link(dest, dry):
