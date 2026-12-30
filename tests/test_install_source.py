@@ -106,6 +106,27 @@ class InstallSource(unittest.TestCase):
         self.assertTrue(foreign.samefile(shared))
         self.assertTrue(self.source.is_symlink())
 
+    def test_uninstall_leaves_cross_agent_registration_links_alone(self):
+        self.source.mkdir(parents=True)
+        self.manifest.write_text("# Synthetic skill\n", encoding="utf-8")
+        for alias, owner in ((self.links[0], self.links[2]), (self.links[2], self.links[0])):
+            with self.subTest(alias=alias):
+                self.assertEqual(self.invoke().returncode, 0)
+                alias.unlink()
+                target = os.path.relpath(owner, alias.parent)
+                alias.symlink_to(target, target_is_directory=True)
+                preview = self.invoke("--uninstall", "--dry-run")
+                self.assertEqual(preview.returncode, 0, preview.stderr)
+                self.assertNotIn(str(alias), preview.stdout)
+                self.assertIn(str(owner), preview.stdout)
+                self.assertTrue(alias.samefile(self.source))
+                removed = self.invoke("--uninstall")
+                self.assertEqual(removed.returncode, 0, removed.stderr)
+                self.assertFalse(owner.is_symlink())
+                self.assertTrue(alias.is_symlink())
+                self.assertEqual(os.readlink(alias), target)
+                alias.unlink()
+
     def test_valid_install_and_cleanup_after_the_source_is_gone(self):
         self.source.mkdir(parents=True)
         self.manifest.write_text("# Synthetic skill\n", encoding="utf-8")
