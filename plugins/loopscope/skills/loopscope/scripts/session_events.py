@@ -109,6 +109,10 @@ def claude_finished(rows, is_current=None):
                     return False
                 pending.add(tool_id)
         if claude_model_response(row) and (sid := claude_response_id(row)) == latest and is_current(sid):
+            # One identified response can have a delayed content-only fragment.
+            # A missing reason is not a new decision about that response.
+            if sid is not None and message.get("stop_reason") is None:
+                continue
             return message.get("stop_reason") == "end_turn" and (
                 not pending or earlier_tool_results(rows, pending, is_current))
     return False

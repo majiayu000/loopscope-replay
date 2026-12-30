@@ -26,8 +26,12 @@ def say(dry, verb, path, note=""):
 
 
 def points_to_checkout(dest):
-    # Installation writes SRC literally, even when the source itself is a symlink.
-    return os.readlink(dest) == SRC or os.path.realpath(dest) == SRC
+    # Compare the immediate target entry. Following its final symlink would
+    # also claim a user's link to a different agent's registration.
+    target = os.path.join(os.path.dirname(dest), os.readlink(dest))
+    return (target == SRC or
+            (os.path.basename(target) == os.path.basename(SRC) and
+             os.path.realpath(os.path.dirname(target)) == os.path.realpath(os.path.dirname(SRC))))
 
 
 def link(dest, dry):
@@ -69,7 +73,17 @@ def main():
                 if os.path.lexists(parent):
                     if not parent.is_dir():
                         ap.error(f"cannot install {dest}: {parent} is not a directory")
+                    if not os.path.lexists(dest) and not os.access(parent, os.W_OK | os.X_OK):
+                        ap.error(f"cannot install {dest}: cannot create entries in {parent}")
                     break
+    else:
+        # Match uninstall's ownership check: foreign or missing registrations
+        # need no write access. Check the removable links before unlinking any.
+        for dest in LINKS:
+            if os.path.islink(dest) and points_to_checkout(dest):
+                parent = os.path.dirname(dest)
+                if not os.access(parent, os.W_OK | os.X_OK):
+                    ap.error(f"cannot uninstall {dest}: cannot remove entries from {parent}")
     for dest in LINKS:
         (unlink if a.uninstall else link)(dest, a.dry_run)
 
