@@ -1,4 +1,4 @@
-"""Serialize a validated replay report to its existing output path."""
+"""Serialize a validated replay report to the requested output path."""
 import json
 import math
 import os
@@ -33,8 +33,10 @@ def require_finite_numbers(value):
 
 def write_report(run, destination):
     require_finite_numbers(run)
+    path = Path(destination)
+    path.parent.mkdir(parents=True, exist_ok=True)
     # Stream the report instead of materializing a second full copy as text.
-    with Path(destination).open("w", encoding="utf-8") as output:
+    with path.open("w", encoding="utf-8") as output:
         if not stat.S_ISREG(os.fstat(output.fileno()).st_mode):
             # Preserve the single-write behavior for non-regular destinations.
             output.write(json.dumps(run, ensure_ascii=False, indent=1))
