@@ -14,8 +14,14 @@ def codex_text(content):
                    if isinstance(c, dict) and isinstance(c.get("text"), str))
 
 
+def starts_context_tag(stripped):
+    # A Markdown HTTP(S) autolink can open a real request.
+    return stripped.startswith("<") and re.match(r"(?ai:<https?://)[^\s<>]+>", stripped) is None
+
+
 def injected_codex_context(text, *, prompt_event=False):
-    if text.lstrip().startswith(("<", "# AGENTS.md")):
+    stripped = text.lstrip()
+    if starts_context_tag(stripped) or stripped.startswith("# AGENTS.md"):
         return True
     if prompt_event:
         # A prompt event can quote the tag in ordinary prose. Ignore the
@@ -70,6 +76,7 @@ def claude_prompt(row):
     if isinstance(content, list) and any(isinstance(c, dict) and c.get("type") == "tool_result" for c in content):
         return ""
     text = text_of(content)
-    if not text.strip() or text.lstrip().startswith(("<", "[Request interrupted")):
+    stripped = text.lstrip()
+    if not stripped or starts_context_tag(stripped) or stripped.startswith("[Request interrupted"):
         return ""
     return text
