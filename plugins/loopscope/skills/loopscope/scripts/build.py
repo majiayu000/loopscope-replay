@@ -830,6 +830,7 @@ def require_titles(art):
 def main():
     from privacy import require_clean
     from report_output import require_distinct_output
+    from render_page import write_rendered_page
 
     ap = argparse.ArgumentParser()
     ap.add_argument("run")
@@ -894,9 +895,8 @@ def main():
     leftover = set(pattern.findall(page)) - slots.keys()
     if leftover:
         raise SystemExit(f"unreplaced placeholders: {sorted(set(leftover))}")
-    page = pattern.sub(lambda m: slots[m[0]], page)
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
-    Path(args.out).write_text(page, encoding="utf-8")
+    write_rendered_page(page, pattern, slots, args.out)
     print(args.out)
 
 
