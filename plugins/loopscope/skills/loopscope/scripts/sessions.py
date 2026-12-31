@@ -114,6 +114,7 @@ def codex(path):
 
     cwd = turn_id = None
     turn_cwds = {}
+    closed_turns = set()
     active_start = False
 
     def opening_metadata(record, read_prompt=codex_prompt):
@@ -135,16 +136,25 @@ def codex(path):
             cwd = payload["cwd"]
         if event == "task_started":
             turn_id, active_start = identity, isinstance(identity, str) and bool(identity.strip())
+            if active_start:
+                closed_turns.discard(turn_id)
             turn_cwds.pop(None, None)
         elif kind == "turn_context":
-            if identity is not None and not active_start:
+            # Context for an already completed turn is still explicit evidence,
+            # but it cannot become the owner of a later unidentified request.
+            if identity is not None and not active_start and (
+                    not isinstance(identity, str) or identity not in closed_turns):
                 turn_id = identity
             owner = identity if identity is not None else turn_id
             if (owner is None or isinstance(owner, str)) and usable_cwd(payload.get("cwd")):
                 turn_cwds.setdefault(owner, payload["cwd"])
-        elif event in ("task_complete", "turn_aborted") and identity in (None, turn_id):
-            turn_id, active_start = None, False
-            turn_cwds.pop(None, None)
+        elif event in ("task_complete", "turn_aborted"):
+            owner = identity if identity is not None else turn_id
+            if isinstance(owner, str) and owner.strip():
+                closed_turns.add(owner)
+            if identity in (None, turn_id):
+                turn_id, active_start = None, False
+                turn_cwds.pop(None, None)
         prompt = read_prompt(record)
         if prompt:
             if identity is not None:
@@ -176,6 +186,7 @@ def codex(path):
         cwd = turn_id = None
         active_start = False
         turn_cwds.clear()
+        closed_turns.clear()
         for record in head:
             if opening_metadata(record, codex_response_prompt):
                 break
