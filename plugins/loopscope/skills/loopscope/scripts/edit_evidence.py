@@ -3,8 +3,12 @@ import re
 
 from privacy import move_destination
 
+_CHUNK = 65536
+
 
 def preview(text, head=14, tail=6, width=160):
+    if len(text) > _CHUNK and min(head, tail, width) >= 0:
+        return chunked_preview(text, head, tail, width)
     return preview_lines(text.splitlines(), head, tail, width)
 
 
@@ -95,23 +99,26 @@ def codex_edit(r, path, change):
     return summary
 
 
-def write_preview(content):
+def chunked_preview(content, head_size, tail_size, width, prefix=""):
+    visible = width - len(prefix)
     # Match splitlines() without retaining a row per line of the whole file.
     head, tail, count, start, partial = [], [], 0, 0, ""
     while start < len(content):
-        end = min(start + 65536, len(content))
+        end = min(start + _CHUNK, len(content))
         if content[end - 1:end + 1] == "\r\n":
             end += 1
         chunk = content[start:end]
         rows = chunk.splitlines()
         if partial:
-            rows[0] = partial + rows[0][:159 - len(partial)]
+            rows[0] = partial + rows[0][:visible - len(partial)]
         partial = ""
         if end < len(content) and chunk[-1] not in "\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029":
-            partial = rows.pop()[:159]  # only the visible prefix can survive
-        take = min(len(rows), 30 - len(head))
-        head.extend("+" + row[:159] for row in rows[:take])
-        tail = (tail + ["+" + row[:159] for row in rows[max(take, len(rows) - 4):]])[-4:]
+            partial = rows.pop()[:visible]  # only the visible prefix can survive
+        take = min(len(rows), head_size - len(head))
+        head.extend(prefix + row[:visible] for row in rows[:take])
+        if tail_size:
+            rows_at_end = rows[max(take, len(rows) - tail_size):]
+            tail = (tail + [prefix + row[:visible] for row in rows_at_end])[-tail_size:]
         count += len(rows)
         start = end
     omitted = count - len(head) - len(tail)
@@ -124,5 +131,5 @@ def write_edit(r, path, content):
     # in content must not affect the change count. Keep the existing
     # bounded, redacted diff-style preview independent of those counts.
     added = content_rows(content)
-    bounded_preview = write_preview(content)
+    bounded_preview = chunked_preview(content, 30, 4, 160, "+")
     return edit_summary(r, path, "create", bounded_preview, added, 0)
