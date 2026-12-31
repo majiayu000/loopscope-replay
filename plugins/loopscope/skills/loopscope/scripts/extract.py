@@ -237,6 +237,14 @@ def parse_codex(rows, r):
     identified_turns = False
     pending_prompt_index = None
     prompt_indices, modern_turns, response_prompts = {}, set(), {}
+
+    def mark_identified_turn():
+        nonlocal identified_turns
+        identified_turns = True
+        # The anonymous model belongs to the previous anonymous segment only.
+        # A fresh anonymous context may establish a new model after this turn.
+        turn_model.pop(None, None)
+
     for x in rows:
         p = x.get("payload") or {}
         t, pt = x["type"], p.get("type")
@@ -246,10 +254,10 @@ def parse_codex(rows, r):
                 append_tail(steps[-1], pending.pop(None))
             pending_prompt_index = None
             current_turn_id = p.get("turn_id")
-            identified_turns |= current_turn_id is not None
             current_window = p.get("model_context_window", current_window)
-            if p.get("turn_id") is not None:
-                turn_windows[p["turn_id"]] = current_window
+            if current_turn_id is not None:
+                mark_identified_turn()
+                turn_windows[current_turn_id] = current_window
         if t == "turn_context":
             if p.get("turn_id") is not None:
                 # An opening context row can identify preceding anonymous items.
@@ -258,7 +266,7 @@ def parse_codex(rows, r):
                     if None in open_calls:
                         open_calls[p["turn_id"]] = open_calls.pop(None)
                 current_turn_id = p["turn_id"]
-                identified_turns = True
+                mark_identified_turn()
                 if pending_prompt_index is not None:
                     prompt_indices.setdefault(current_turn_id, pending_prompt_index)
                     pending_prompt_index = None
@@ -296,7 +304,7 @@ def parse_codex(rows, r):
             else:
                 # Older and newer event envelopes can coexist. Use one
                 # prompt per recorded turn, preferring its modern envelope.
-                identified_turns = True
+                mark_identified_turn()
                 if row_turn_id not in prompt_indices:
                     prompt_indices[row_turn_id] = len(prompts)
                     prompts.append(prompt)
@@ -416,8 +424,12 @@ def parse_codex(rows, r):
             instant = ts(x["timestamp"])
             # A partial or mixed-format replay can retain calls before its first task_started.
             t0 = min(t0, instant)
+            # Older exports may identify a turn only on its usage rows. In that
+            # format an already observed anonymous context can supply the model.
+            # Never borrow another identified turn's rate, even for delayed usage.
+            fallback_model = turn_model.get(None, "unknown") if not identified_turns else "unknown"
             steps.append({"step": None, "t_abs": instant, "turn": turn_number,
-                          "model": turn_model.get(turn_id, model),
+                          "model": turn_model.get(turn_id, fallback_model),
                           "_context_window": turn_windows.get(turn_id, current_window),
                           "input": u["input_tokens"], "cached": u["cached_input_tokens"],
                           "write_5m": 0, "write_1h": 0, "output": u["output_tokens"],

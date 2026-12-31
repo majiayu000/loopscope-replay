@@ -4,6 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
+from test_codex_turn_prompts import row, start, usage
 from test_pipeline import FIX, extract
 
 
@@ -101,3 +102,64 @@ class CodexUsageTurn(unittest.TestCase):
                      {**usage, "payload": {"usage": usage["payload"]["usage"]}}])
         report = self.export(rows)
         self.assertEqual([s["model"] for s in report["steps"][-2:]], ["gpt-6-luna", "unpriced-fixture-model"])
+
+    def test_other_turn_model_does_not_price_a_missing_model(self):
+        model = "gpt-6-astra"
+        context = row("turn_context", turn_id="known", model=model)
+        for events, models in (
+            ([start("missing"), usage("missing"), start("known"), context, usage("known")],
+             ["unknown", model]),
+            ([start("missing"), start("known"), context, usage("known"), usage("missing")],
+             [model, "unknown"]),
+            ([start("known"), context, usage("known"), start("missing"), usage(None)],
+             [model, "unknown"]),
+        ):
+            with self.subTest(models=models, events=events):
+                report = self.export([row("session_meta"), *events])
+                self.assertEqual([s["model"] for s in report["steps"]], models)
+                self.assertEqual([s["cost_usd"] is not None for s in report["steps"]],
+                                 [m == model for m in models])
+                self.assertNotIn("cost_usd", report["derived"])
+
+    def test_legacy_model_fallback_requires_an_observed_anonymous_context(self):
+        model = "gpt-6-astra"
+        report = self.export([row("session_meta"), usage("early"),
+                              row("turn_context", model=model), usage("late")])
+        self.assertEqual([s["model"] for s in report["steps"]], ["unknown", model])
+        self.assertIsNone(report["steps"][0]["cost_usd"])
+        self.assertIsNotNone(report["steps"][1]["cost_usd"])
+        self.assertNotIn("cost_usd", report["derived"])
+
+    def test_identified_boundaries_retire_the_previous_anonymous_model(self):
+        legacy = "gpt-6-luna"
+        known = "gpt-6-astra"
+        boundaries = (
+            ([start("known"), usage("known")], "unknown"),
+            ([row("turn_context", turn_id="known", model=known), usage("known")], known),
+            ([row("event_msg", type="user_message", turn_id="known", message="New request"),
+              usage("known")], "unknown"),
+        )
+        for events, attributed in boundaries:
+            with self.subTest(events=events):
+                closing = row("event_msg", type="task_complete", turn_id="known")
+                report = self.export([row("session_meta"), row("turn_context", model=legacy),
+                                      usage(None), *events, closing, usage(None)])
+                self.assertEqual([s["model"] for s in report["steps"]],
+                                 [legacy, attributed, "unknown"])
+                self.assertIsNone(report["steps"][-1]["cost_usd"])
+                self.assertNotIn("cost_usd", report["derived"])
+
+    def test_a_fresh_anonymous_context_after_an_identified_turn_prices_its_own_usage(self):
+        legacy, known, fresh = "gpt-6-luna", "gpt-6-astra", "gpt-6.1-sol"
+        report = self.export([row("session_meta"), row("turn_context", model=legacy),
+                              usage(None), start("known"),
+                              row("turn_context", turn_id="known", model=known),
+                              usage("known"), row("event_msg", type="task_complete", turn_id="known"),
+                              usage(None), row("turn_context", model=fresh),
+                              usage(None), usage("known")])
+        self.assertEqual([s["model"] for s in report["steps"]],
+                         [legacy, known, "unknown", fresh, known])
+        self.assertIsNone(report["steps"][2]["cost_usd"])
+        self.assertIsNotNone(report["steps"][3]["cost_usd"])
+        self.assertIsNotNone(report["steps"][4]["cost_usd"])
+        self.assertNotIn("cost_usd", report["derived"])
