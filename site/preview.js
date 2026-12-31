@@ -38,7 +38,11 @@
       child.textContent = text;
       b.append(child);
     }
-    b.onclick = () => { select(i); reveal(); };
+    b.onclick = e => {
+      select(i);
+      if (e.detail === 0) bars[i].focus({preventScroll:true});
+      reveal();
+    };
     $('points').append(b);
     return b;
   });
