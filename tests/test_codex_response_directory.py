@@ -47,3 +47,57 @@ class CodexResponseDirectory(unittest.TestCase):
                          ("Explicit request", "/other"))
         self.assertEqual(self.pick(row("session_meta", cwd="/session"), start("a"), request, other),
                          ("Response copy", "/session"))
+
+    def test_prior_turn_cwd_does_not_follow_the_first_visible_request(self):
+        meta = row("session_meta")
+        old = row("turn_context", turn_id="old", cwd="/previous")
+        here = row("turn_context", turn_id="current", cwd="/current")
+        done = row("event_msg", type="task_complete", turn_id="old")
+        prefix = [meta, start("old"), old, done, start("current")]
+        requests = [prompt("First request"), row("response_item", type="message",
+                    role="user", content=[{"text": "First request"}])]
+        for request in requests:
+            for suffix, expected in [
+                ([here, request], "/current"), ([request, here], "/current"),
+                ([request], None), ([here, old, request], "/current"),
+                ([old, request, here], "/current"), ([old, request], None),
+            ]:
+                with self.subTest(request=request, suffix=suffix):
+                    self.assertEqual(self.pick(*prefix, *suffix), ("First request", expected))
+
+    def test_delayed_closed_turn_context_cannot_reopen_an_implicit_owner(self):
+        meta = row("session_meta")
+        old = row("turn_context", turn_id="old", cwd="/previous")
+        here = row("turn_context", turn_id="current", cwd="/current")
+        requests = [prompt("First request"), row("response_item", type="message",
+                    role="user", content=[{"text": "First request"}])]
+        for event in ("task_complete", "turn_aborted"):
+            for identity in ("old", None):
+                terminal = row("event_msg", type=event, turn_id=identity)
+                prefix = [meta, start("old"), old, terminal]
+                for request in requests:
+                    for suffix, expected in [
+                        ([old, request, here], None), ([old, request], None),
+                        ([here, old, request], "/current"), ([old, here, request], "/current"),
+                    ]:
+                        with self.subTest(event=event, identity=identity, request=request, suffix=suffix):
+                            self.assertEqual(self.pick(*prefix, *suffix), ("First request", expected))
+
+    def test_a_terminal_without_a_start_still_retires_that_turn(self):
+        terminal = row("event_msg", type="task_complete", turn_id="old")
+        old = row("turn_context", turn_id="old", cwd="/previous")
+        here = row("turn_context", turn_id="current", cwd="/current")
+        for request in (prompt("First request"), row("response_item", type="message",
+                        role="user", content=[{"text": "First request"}])):
+            with self.subTest(request=request):
+                self.assertEqual(self.pick(row("session_meta"), terminal, old, request),
+                                 ("First request", None))
+                self.assertEqual(self.pick(row("session_meta"), terminal, old, here, request),
+                                 ("First request", "/current"))
+
+    def test_explicit_request_identity_can_still_use_its_recorded_context(self):
+        old = row("turn_context", turn_id="old", cwd="/previous")
+        terminal = row("event_msg", type="task_complete", turn_id="old")
+        request = row("event_msg", type="user_message", turn_id="old", message="First request")
+        self.assertEqual(self.pick(row("session_meta"), start("old"), old, terminal, request),
+                         ("First request", "/previous"))
