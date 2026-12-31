@@ -92,9 +92,10 @@ Use step notes to explain what a test measured, what it missed, and what changed
 
 ## 5. Check, build, review
 ```sh
-python3 <skill>/scripts/check.py OUT/run.json OUT/article.json   # fix every error, rerun until "ok"
-python3 <skill>/scripts/build.py OUT/run.json OUT/article.json -o OUT/index.html
+python3 <skill>/scripts/check.py OUT/run.json OUT/article.json &&
+  python3 <skill>/scripts/build.py OUT/run.json OUT/article.json -o OUT/index.html
 ```
+If validation fails, fix the article and rerun the whole block. An existing `index.html` may be from an earlier run; review or share it only after this block succeeds.
 For a shareable overview, point the user to **Export stats** in the player. It generates a local PNG of counts, duration and token volumes. The complete HTML embeds the session data. No export is published automatically.
 
 If you have an isolated preview browser, open `OUT/index.html` and step through the player; never drive the user's own browser or windows. Then ask the user to read the page before it is published anywhere. Redaction removes paths, emails and secrets, not topics: tell the user if the session itself looks sensitive (security findings, personal usage or spending, unreleased work, other people's names). The page is self-contained (no external resources) and works as a static blog post.
