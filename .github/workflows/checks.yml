@@ -27,10 +27,4 @@ jobs:
           python3 site/build.py
           cmp dist/site/replay.html examples/csv-replay-en/index.html
           cmp dist/site/replay-zh.html examples/csv-replay/index.html
-          python3 - <<'PY'
-          from zipfile import ZipFile
-          with ZipFile("dist/site/LoopScope.zip") as archive:
-              bad_member = archive.testzip()
-          if bad_member is not None:
-              raise SystemExit(f"Corrupt ZIP member: {bad_member}")
-          PY
+          python3 site/verify_zip.py
