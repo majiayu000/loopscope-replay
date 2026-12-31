@@ -129,3 +129,37 @@ class CodexUsageTurn(unittest.TestCase):
         self.assertIsNone(report["steps"][0]["cost_usd"])
         self.assertIsNotNone(report["steps"][1]["cost_usd"])
         self.assertNotIn("cost_usd", report["derived"])
+
+    def test_identified_boundaries_retire_the_previous_anonymous_model(self):
+        legacy = "gpt-6-luna"
+        known = "gpt-6-astra"
+        boundaries = (
+            ([start("known"), usage("known")], "unknown"),
+            ([row("turn_context", turn_id="known", model=known), usage("known")], known),
+            ([row("event_msg", type="user_message", turn_id="known", message="New request"),
+              usage("known")], "unknown"),
+        )
+        for events, attributed in boundaries:
+            with self.subTest(events=events):
+                closing = row("event_msg", type="task_complete", turn_id="known")
+                report = self.export([row("session_meta"), row("turn_context", model=legacy),
+                                      usage(None), *events, closing, usage(None)])
+                self.assertEqual([s["model"] for s in report["steps"]],
+                                 [legacy, attributed, "unknown"])
+                self.assertIsNone(report["steps"][-1]["cost_usd"])
+                self.assertNotIn("cost_usd", report["derived"])
+
+    def test_a_fresh_anonymous_context_after_an_identified_turn_prices_its_own_usage(self):
+        legacy, known, fresh = "gpt-6-luna", "gpt-6-astra", "gpt-6.1-sol"
+        report = self.export([row("session_meta"), row("turn_context", model=legacy),
+                              usage(None), start("known"),
+                              row("turn_context", turn_id="known", model=known),
+                              usage("known"), row("event_msg", type="task_complete", turn_id="known"),
+                              usage(None), row("turn_context", model=fresh),
+                              usage(None), usage("known")])
+        self.assertEqual([s["model"] for s in report["steps"]],
+                         [legacy, known, "unknown", fresh, known])
+        self.assertIsNone(report["steps"][2]["cost_usd"])
+        self.assertIsNotNone(report["steps"][3]["cost_usd"])
+        self.assertIsNotNone(report["steps"][4]["cost_usd"])
+        self.assertNotIn("cost_usd", report["derived"])

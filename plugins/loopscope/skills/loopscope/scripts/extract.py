@@ -237,6 +237,14 @@ def parse_codex(rows, r):
     identified_turns = False
     pending_prompt_index = None
     prompt_indices, modern_turns, response_prompts = {}, set(), {}
+
+    def mark_identified_turn():
+        nonlocal identified_turns
+        identified_turns = True
+        # The anonymous model belongs to the previous anonymous segment only.
+        # A fresh anonymous context may establish a new model after this turn.
+        turn_model.pop(None, None)
+
     for x in rows:
         p = x.get("payload") or {}
         t, pt = x["type"], p.get("type")
@@ -246,10 +254,10 @@ def parse_codex(rows, r):
                 append_tail(steps[-1], pending.pop(None))
             pending_prompt_index = None
             current_turn_id = p.get("turn_id")
-            identified_turns |= current_turn_id is not None
             current_window = p.get("model_context_window", current_window)
-            if p.get("turn_id") is not None:
-                turn_windows[p["turn_id"]] = current_window
+            if current_turn_id is not None:
+                mark_identified_turn()
+                turn_windows[current_turn_id] = current_window
         if t == "turn_context":
             if p.get("turn_id") is not None:
                 # An opening context row can identify preceding anonymous items.
@@ -258,7 +266,7 @@ def parse_codex(rows, r):
                     if None in open_calls:
                         open_calls[p["turn_id"]] = open_calls.pop(None)
                 current_turn_id = p["turn_id"]
-                identified_turns = True
+                mark_identified_turn()
                 if pending_prompt_index is not None:
                     prompt_indices.setdefault(current_turn_id, pending_prompt_index)
                     pending_prompt_index = None
@@ -296,7 +304,7 @@ def parse_codex(rows, r):
             else:
                 # Older and newer event envelopes can coexist. Use one
                 # prompt per recorded turn, preferring its modern envelope.
-                identified_turns = True
+                mark_identified_turn()
                 if row_turn_id not in prompt_indices:
                     prompt_indices[row_turn_id] = len(prompts)
                     prompts.append(prompt)
