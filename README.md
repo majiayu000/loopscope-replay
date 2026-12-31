@@ -33,6 +33,8 @@ The installer creates symlinks in `~/.codex/skills`, `~/.claude/skills` and `~/.
 
 ## Ask your agent
 
+Before asking a hosted agent to find a session, decide whether it may see the list. By default the picker returns up to 10 candidates, including their full log paths and opening prompt excerpts. Its output can reach the agent’s provider before you choose a session. To skip the list, choose the log yourself and ask the agent to replay that exact path without listing other sessions.
+
 > Use LoopScope to replay my last session. Show the failed test, what changed after it and which checks ran again.
 
 Select the session you want to explain. The skill extracts a structured run, asks the agent to annotate it, checks the article and produces one HTML file. Open it locally or jump to a step with a fragment such as `#step=9`.
@@ -54,6 +56,6 @@ The [site guide](site/README.md) covers the browser tests, synthetic fixtures an
 
 LoopScope 把一次 Codex 或 Claude Code 会话做成可逐步查看的离线网页。打开[中文回放](https://majiayu000.github.io/loopscope-replay/replay-zh.html)，点击「只看关键步骤」，就能从一次测试失败追到代码修改和复测。也可以[观看中文演示视频](https://majiayu000.github.io/loopscope-replay/LoopScope-zh.mp4)。
 
-解压安装包，在固定目录执行 `python3 install.py`。然后对 Agent 说「用 LoopScope 复盘我最近一次会话」。完整回放里有日志片段，撰写解说的 Agent 可能将脱敏材料发给模型服务。分享前请检查内容，或仅导出统计图。
+解压安装包，在固定目录执行 `python3 install.py`。如果让云端 Agent 查找会话，默认会列出至多 10 条候选记录。完整日志路径和开头提问片段可能在你选择前就发给模型服务。要跳过列表，可以自行选好日志，让 Agent 只复盘指定路径。完整回放里有日志片段，撰写解说的 Agent 可能将脱敏材料发给模型服务。分享前请检查内容，或仅导出统计图。
 
 [MIT License](LICENSE)
