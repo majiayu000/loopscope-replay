@@ -51,3 +51,25 @@ class FileUriMoves(unittest.TestCase):
     def test_directory_with_a_space(self):
         self.assertEqual(self.destination("/studio files", "file:///studio%20files/Report%20Draft.md"),
                          "/repo/Report Draft.md")
+
+    def test_file_uri_percent_triplets_must_be_complete_hexadecimal(self):
+        for suffix in ("%", "%2", "%2G", "%ZZ", "%４１", "%20%"):
+            with self.subTest(suffix=suffix):
+                self.assertIsNone(self.destination("/studio",
+                                                   "file:///studio/Report" + suffix))
+
+    def test_encoded_and_plain_literal_percent_names_remain_distinct(self):
+        for target, expected in (
+            ("file:///studio/Report%25", "/repo/Report%"),
+            ("file:///studio/Report%252", "/repo/Report%2"),
+            ("file:///studio/Report%252G", "/repo/Report%2G"),
+            ("file:///studio/Report%25ZZ", "/repo/Report%ZZ"),
+            ("file:///studio/Report%25%32%47", "/repo/Report%2G"),
+            ("file:///studio/Report%2emd", "/repo/Report.md"),
+            ("Report%", "Report%"),
+            ("Report%2", "Report%2"),
+            ("/studio/Report%2G", "/repo/Report%2G"),
+            ("/studio/Report%ZZ", "/repo/Report%ZZ"),
+        ):
+            with self.subTest(target=target):
+                self.assertEqual(self.destination("/studio", target), expected)

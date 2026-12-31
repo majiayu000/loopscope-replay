@@ -56,6 +56,9 @@ def move_destination(target, repo, home):
         uri_path = target.removeprefix("file://")
         if "?" in uri_path or "#" in uri_path:
             return None
+        # URI percent escapes must be complete ASCII hex triplets before decoding.
+        if re.search(r"%(?![0-9A-Fa-f]{2})", uri_path):
+            return None
         try:
             target = unquote(uri_path, errors="strict")
         except UnicodeDecodeError:
