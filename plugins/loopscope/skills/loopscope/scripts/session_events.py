@@ -4,8 +4,14 @@ from prompts import claude_prompt, claude_user_metadata
 
 def codex_automated(meta):
     """Use the same unattended-run classification in the picker and the export."""
-    return (meta.get("originator") == "codex_exec" or meta.get("source") == "exec"
-            or isinstance(meta.get("source"), dict))
+    source = meta.get("source")
+    if meta.get("originator") == "codex_exec" or source == "exec":
+        return True
+    # Codex's interactive rollout sources include these two custom hosts.
+    # Keep explicit background threads and unknown structured sources hidden.
+    if source in ({"custom": "atlas"}, {"custom": "chatgpt"}) and meta.get("thread_source") in (None, "user"):
+        return False
+    return isinstance(source, dict)
 
 
 def codex_usage_snapshot(row):
