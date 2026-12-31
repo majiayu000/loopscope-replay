@@ -51,7 +51,7 @@ class ExtractSerializationMemory(unittest.TestCase):
             self.assertLess(peak, len(expected) // 2)
 
 
-    def test_encoding_failure_preserves_empty_output_and_existing_file_mode(self):
+    def test_encoding_failure_preserves_prior_report_or_absent_destination(self):
         stamp = "2026-01-01T00:00:00Z"
         rows = [
             {"type": "user", "timestamp": stamp, "message": {"content": "Fixture"}},
@@ -74,7 +74,24 @@ class ExtractSerializationMemory(unittest.TestCase):
                          "-o", str(output), "--repo", "/repo", "--home", "/fictional/home",
                          "--no-git-identity"], capture_output=True)
                     self.assertNotEqual(proc.returncode, 0)
-                    self.assertIn(b"UnicodeEncodeError", proc.stderr)
-                    self.assertEqual(output.read_bytes(), b"")
+                    self.assertIn(b"run.json: expected valid Unicode text", proc.stderr)
+                    self.assertNotIn(b"Traceback", proc.stderr)
                     if existing:
+                        self.assertEqual(output.read_bytes(), b"old fixture")
                         self.assertEqual(output.stat().st_mode & 0o777, 0o600)
+                    else:
+                        self.assertFalse(output.exists())
+
+    def test_unicode_report_values_and_keys(self):
+        from report_output import write_report
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "run.json"
+            valid = {"nested": [{"名字": "café 😀"}, r"\ud800"]}
+            write_report(valid, path)
+            expected = path.read_bytes()
+            self.assertEqual(json.loads(expected), valid)
+            for invalid in ({"\ud800": "key"}, ["value \udfff"]):
+                with self.subTest(invalid=invalid):
+                    with self.assertRaisesRegex(SystemExit, "expected valid Unicode text"):
+                        write_report({"nested": [invalid]}, path)
+                    self.assertEqual(path.read_bytes(), expected)
